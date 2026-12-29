@@ -1,0 +1,64 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.cpf_gemeo.crate.given use
+    confere-given, escreve-given, junta-given, le-given, mostra-given, repetido-given, seta-given, soma-given
+from Rattle.cpf_gemeo.specs use
+    Falta, algarismos, algarismos_de, digitados, linhas, resposta, seta as seta_da_regra, so_tem, soma as soma_da_regra,
+    valido as valido_da_regra
+from RattleGenerated.Prelude use List, drop, length, true, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.List use get_or
+from std.List use Mem
+
+-- O que continua verdade a cada volta dos laços.
+-- Os de `le` e `escreve` são adaptados de `lines` e `print`, do exemplo `echo` da Rattle
+-- (Copyright 2026 Anthropic PBC, Apache-2.0).
+
+abbrev pub soma {𝓁} : soma-given {𝓁, _}
+soma = record {
+  loop-d = λ now.
+      (now.total + soma_da_regra now.atual now.d-iterator ≡ soma_da_regra now.args.peso now.args.algarismos.now)
+      × (length now.d-iterator < now.atual)
+      × (now.atual ≤ 11)
+      × (now.total + 11 * 255 * length now.d-iterator ≤ 11 * 255 * 11);
+}
+
+abbrev pub confere {𝓁} : confere-given {𝓁, _}
+confere = record {
+  loop-d = λ now. algarismos now.cpf.now ≡ algarismos now.d-iterator;
+}
+
+abbrev pub repetido {𝓁} : repetido-given {𝓁, _}
+repetido = record {
+  loop-d = λ now. so_tem (get_or now.cpf.now 0 0) now.cpf.now ≡ so_tem (get_or now.cpf.now 0 0) now.d-iterator;
+}
+
+abbrev pub junta {𝓁} : junta-given {𝓁, _}
+junta = record {
+  loop-b = λ now.
+      now.digitos.old ++ algarismos_de now.b-iterator ≡ now.args.digitos.old ++ algarismos_de now.args.texto.now;
+}
+
+abbrev pub le {𝓁} : le-given {𝓁, _}
+le = record {
+  loop-argumentos = λ now. now.digitos ++ digitados now.argumentos ≡ digitados now.args.argumentos;
+}
+
+abbrev pub seta {𝓁} : seta-given {𝓁, _}
+seta = record {
+  loop-i = λ now.
+      now.texto.old ++ seta_da_regra (drop now.i now.args.um.now) (drop now.i now.args.outro.now)
+      ≡ now.args.texto.old ++ seta_da_regra now.args.um.now now.args.outro.now;
+}
+
+abbrev pub mostra {𝓁} : mostra-given {𝓁, _}
+mostra = record {
+  loop-gemeo = λ now.
+      (now.texto ++ linhas now.args.cpf.now now.gemeo-iterator ≡ resposta now.args.cpf.now)
+      × ((g : List ℕ) → Mem g now.gemeo-iterator → valido_da_regra g ≡ true);
+}
+
+abbrev pub escreve {𝓁} : escreve-given {𝓁, _}
+escreve = record {
+  loop-resto = λ now. Falta now.args.texto.now now.io.now now.resto.now;
+}

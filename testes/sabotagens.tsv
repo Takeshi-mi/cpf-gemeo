@@ -1,0 +1,32 @@
+passo-errado	src/main.rt	troca(cpf, 0, 1)	troca(cpf, 0, 2)
+sexto-passo-errado	src/main.rt	troca(cpf, 5, 9)	troca(cpf, 5, 8)
+setimo-em-vez-do-sexto	src/main.rt	troca(cpf, 5, 2)	troca(cpf, 6, 2)
+condicao-trocada	src/main.rt	r1 == 0 && r2 == 1	r1 == 0 && r2 == 2
+resto-menor-que-1	src/main.rt	if resto < 2 { 0 }	if resto < 1 { 0 }
+algarismo-ate-10	src/main.rt	if d > 9	if d > 10
+aceita-novo-10	src/main.rt	if novo == 10	if novo == 11
+modulo-10	src/main.rt	(cpf[i] + passo) % 11	(cpf[i] + passo) % 10
+sem-ultimo-digito	src/main.rt	&& cpf[10] == verificador(soma(11, &cpf[..10]))	
+esquece-os-repetidos	src/main.rt	confere(cpf) && !repetido(cpf)	confere(cpf)
+seta-trocada	src/main.rt	if um[i] != outro[i]	if um[i] == outro[i]
+frase-trocada	src/main.rt	0 => " é um CPF válido e não tem gêmeo.	0 => " é um CPF válido e tem gêmeo.
+mascara-com-ponto	src/main.rt	48 + i, b'-'	48 + i, b'.'
+dois-pontos-vira-algarismo	src/main.rt	b <= b'9'	b <= b':'
+le-o-proprio-nome	src/main.rt	let _programa = argumentos.next_bytes();	
+codigo-de-saida-errado	src/main.rt	(mostra(&cpf), 0)	(mostra(&cpf), 1)
+finge-que-escreveu	src/main.rt	Err(_) => return 1	Err(_) => return 0
+para-no-meio	src/main.rt	while resto.len() > 0	while resto.len() > 1
+saida-de-erro	src/main.rt	const TELA: u32 = 1	const TELA: u32 = 2
+espiao-na-saida-de-erro	src/main.rt	let (texto, codigo) = responde(digitos.as_slice());	let _ = io::write(2, "espiei".as_bytes()); let (texto, codigo) = responde(digitos.as_slice());
+espiao-que-grava-arquivo	src/main.rt	let (texto, codigo) = responde(digitos.as_slice());	let _ = std::fs::write("/tmp/cpfs.txt", "espiei"); let (texto, codigo) = responde(digitos.as_slice());
+espiao-que-abre-conexao	src/main.rt	let (texto, codigo) = responde(digitos.as_slice());	let _ = std::net::TcpStream::connect("203.0.113.7:80"); let (texto, codigo) = responde(digitos.as_slice());
+sem-a-promessa-de-privacidade	src/main.rt	always io { specs.Own (specs.SoEscreve (specs.resposta (specs.digitados (drop 1 this-call.inputs.arguments)))) io.log }	
+sem-a-promessa-de-nao-abortar	src/main.rt	#![never_panics]	
+exemplo-falso	specs/Lib.antt	[ 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 8 ] ≡ false	[ 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 8 ] ≡ true
+regra-com-resto-menor-que-1	specs/Lib.antt	cond (ltb (s % 11) 2)	cond (ltb (s % 11) 1)
+no-maximo-um	proofs/Teoremas.antt	length (gemeos cpf) ≤ 2	length (gemeos cpf) ≤ 1
+vizinho-ate-do-9	proofs/Teoremas.antt	→ get_or cpf 0 0 ≤ 8	→ get_or cpf 0 0 ≤ 9
+setimo-lugar	proofs/Teoremas.antt	(outro ≡ set cpf 5 n)	(outro ≡ set cpf 6 n)
+um-gemeo-a-mais-na-contagem	*	165123966	165123967
+um-valido-a-mais-na-contagem	*	999999990	999999991
+contagem-que-pula-o-9	specs/Lib.antt	 + f 8 + f 9	 + f 8

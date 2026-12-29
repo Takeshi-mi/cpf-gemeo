@@ -1,0 +1,90 @@
+-- Textos e listas: juntar pedaços, algarismos digitados, a seta e as linhas da resposta.
+
+from Prim.Native.Nat use suc, zero
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
+from Rattle.core.specs.Traits.Clone use Appends, Equal
+from Rattle.cpf_gemeo.specs use
+    algarismos, algarismos_de, anuncio, diferencas, digitados, gemeos, linhas, mascara, os_que, recusa, repetido, resposta,
+    seta, tentativas, valido
+from RattleGenerated.Prelude use
+    Bool, List, Some, [], cond, drop, eqb, false, leb, length, ltb, refl, true, ℕ,
+    ◌&&◌, ◌+◌, ◌++◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌
+from native.List use get_elem?
+from std.Bool use Bool-set
+from std.List use Mem, append-nil, append_assoc, eq-or-mem_of_mem-cons, not-mem-nil
+from std.Logic use inl, inr, ∥∥₁_elim
+from std.Path use ap, subst, sym, ◌∙◌
+from text.TextBytes use bytes
+
+-- `extend_from_slice` copia item por item. Para números, a cópia é igual ao original.
+-- (Do exemplo `exprc` da Rattle: Copyright 2026 Anthropic PBC, Apache-2.0.)
+pub appended : {old more new : List ℕ} → Appends Equal old more new → new ≡ old ++ more
+appended {old} {more} (copy, same, is) = is ∙ ap (old ++◌) (equal_clones more copy same)
+
+-- ---- Algarismos
+
+pub dos_dois : (x y : List ℕ) → algarismos x ≡ true → algarismos y ≡ true → algarismos (x ++ y) ≡ true
+dos_dois [] y _ b = b
+dos_dois (d ∷ x) y a b =
+  let resto : algarismos x ≡ true = grind in
+  let junto = dos_dois x y resto b in
+  grind
+
+pub de_texto : (t : List ℕ) → algarismos (algarismos_de t) ≡ true
+de_texto [] = refl
+de_texto (b ∷ t) = let resto = de_texto t in grind
+
+pub de_tudo : (a : List (List ℕ)) → algarismos (digitados a) ≡ true
+de_tudo [] = refl
+de_tudo (t ∷ a) = dos_dois (algarismos_de t) (digitados a) (de_texto t) (de_tudo a)
+
+pub de_valido : (cpf : List ℕ) → valido cpf ≡ true → algarismos cpf ≡ true
+de_valido cpf certo = grind
+
+-- ---- A seta
+
+pub andou : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ Some x → drop i l ≡ x ∷ drop (suc i) l
+andou [] i x tem = absurd cc
+andou (a ∷ l) zero x tem = grind
+andou (a ∷ l) (suc i) x tem = andou l i x tem
+
+pub regrupa : (t g n s r : List ℕ) → (((t ++ g) ++ n) ++ s) ++ r ≡ t ++ (((g ++ n) ++ s) ++ r)
+regrupa [] g n s r = refl
+regrupa (x ∷ t) g n s r = ap (x ∷◌) (regrupa t g n s r)
+
+-- ---- As linhas da resposta
+
+pub dois : (n : ℕ) → n ≢ 0 → n ≢ 1 → anuncio n ≡ bytes " é um CPF válido e tem dois gêmeos:\n"
+dois zero a _ = absurd (a refl)
+dois (suc zero) _ b = absurd (b refl)
+dois (suc (suc n)) _ _ = refl
+
+pub se_valido : (cpf : List ℕ) → valido cpf ≡ true
+  → resposta cpf ≡ (mascara cpf ++ anuncio (length (gemeos cpf))) ++ linhas cpf (gemeos cpf)
+se_valido cpf certo =
+  ap (λ b. cond b ((mascara cpf ++ anuncio (length (gemeos cpf))) ++ linhas cpf (gemeos cpf))
+        (cond (eqb (length cpf) 11)
+          (mascara cpf ++ recusa (repetido cpf))
+          (bytes "Digite um CPF com 11 algarismos. Exemplo: cpf-gemeo 123.456.789-09\n"))) certo
+
+pub se_invalido : (cpf : List ℕ) → valido cpf ≡ false → length cpf ≡ 11
+  → resposta cpf ≡ mascara cpf ++ recusa (repetido cpf)
+se_invalido cpf errado onze = grind
+
+-- ---- Quem está na lista passou no teste
+
+passou_em : (passa : List ℕ → Bool) (g x : List ℕ) (l : List (List ℕ)) (b : Bool)
+  → passa x ≡ b → (Mem g (os_que passa l) → passa g ≡ true)
+  → Mem g (cond b (x ∷ os_que passa l) (os_que passa l)) → passa g ≡ true
+passou_em passa g x l true e cauda m =
+  ∥∥₁_elim (eq-or-mem_of_mem-cons m) (Bool-set (passa g) true) λ caso.
+    elim caso [ inl mesmo ↦ ap passa mesmo ∙ e | inr depois ↦ cauda depois ]
+passou_em passa g x l false e cauda m = cauda m
+
+pub passou : (passa : List ℕ → Bool) (g : List ℕ) (l : List (List ℕ)) → Mem g (os_que passa l) → passa g ≡ true
+passou passa g [] m = absurd (not-mem-nil m)
+passou passa g (x ∷ l) m = passou_em passa g x l (passa x) refl (passou passa g l) m
+
+pub gemeo_valido : (cpf g : List ℕ) → Mem g (gemeos cpf) → valido g ≡ true
+gemeo_valido cpf g m =
+  let teste = passou (λ outro. valido outro && eqb (diferencas cpf outro) 1) g (tentativas cpf) m in grind only (teste)

@@ -1,0 +1,241 @@
+-- Quantos CPFs têm gêmeo: a soma sobre todos os números de 11 algarismos vira uma conta com tabelas pequenas.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, ltb, not, refl, take, true, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌+◌, ◌++◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from native.List use get_or
+from std.Bool use ◌||◌
+from std.Path use ap, sym, ◌∙◌
+from Rattle.cpf_gemeo.specs use algarismos, confere, dez, repetido, soma, tem_gemeo, valido, verificador
+from Rattle.cpf_gemeo.specs.Interno use lista, primeiro, sexto, troca
+from Rattle.cpf_gemeo.crate.proofs.Busca use busca
+from Rattle.cpf_gemeo.crate.proofs.Conta use sozinho_em
+from Rattle.cpf_gemeo.crate.proofs.Somas use
+    Tabela, abre, anota, dez_igual, entrada, entrada_anota, nos_dois, onze, pega, pega_onze, por_tabela, tabela, total,
+    total_igual, total_junta, um, unico
+
+-- ---- Os dois últimos dígitos
+
+-- Se um CPF tem gêmeo: basta olhar o 1º algarismo, o 6º e os restos das duas somas.
+abbrev pub tem : (a f x y : ℕ) → Bool
+tem a f x y =
+    (eqb x 0 && not (eqb a 0)) || (eqb x 1 && not (eqb a 9))
+      || (eqb x 1 && eqb y 0 && not (eqb f 8)) || (eqb x 0 && eqb y 1 && not (eqb f 1))
+
+tem_em : (a b c d e f g h i j k x y : ℕ) → a < 10 → f < 10
+  → ltb 0
+        (length
+          (lista
+              (cond (eqb x 1) (troca [ a, b, c, d, e, f, g, h, i, j, k ] 0 1)
+                (cond (eqb x 0) (troca [ a, b, c, d, e, f, g, h, i, j, k ] 0 10) None))
+            ++ lista
+              (cond (eqb x 1 && eqb y 0) (troca [ a, b, c, d, e, f, g, h, i, j, k ] 5 2)
+                (cond (eqb x 0 && eqb y 1) (troca [ a, b, c, d, e, f, g, h, i, j, k ] 5 9) None))))
+    ≡ tem a f x y
+tem_em a b c d e f g h i j k x y ha hf = grind
+
+teste_curto : (a b c d e f g h i j k : ℕ) → a < 10 → f < 10
+  → ltb 0
+        (length
+          (lista (primeiro [ a, b, c, d, e, f, g, h, i, j, k ]) ++ lista (sexto [ a, b, c, d, e, f, g, h, i, j, k ])))
+    ≡ tem a f (soma 10 [ a, b, c, d, e, f, g, h, i ] % 11) (soma 11 [ a, b, c, d, e, f, g, h, i, j ] % 11)
+teste_curto a b c d e f g h i j k ha hf =
+  tem_em a b c d e f g h i j k (soma 10 [ a, b, c, d, e, f, g, h, i ] % 11)
+    (soma 11 [ a, b, c, d, e, f, g, h, i, j ] % 11) ha hf
+
+-- Só um par de dígitos verificadores serve.
+pub so_um_par : (a b c d e f g h i j k : ℕ) (B : Bool)
+  → algarismos [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → um (confere [ a, b, c, d, e, f, g, h, i, j, k ] && B)
+    ≡ cond (eqb j (verificador (soma 10 [ a, b, c, d, e, f, g, h, i ])))
+        (cond (eqb k (verificador (soma 11 [ a, b, c, d, e, f, g, h, i, j ]))) (um B) 0) 0
+so_um_par a b c d e f g h i j k B dig = grind
+
+se : (b : Bool) (c x : ℕ) → c < 10 → dez (λ k. cond b (cond (eqb k c) x 0) 0) ≡ cond b x 0
+se true c x menor = unico c (λ _. x) menor
+se false c x menor = refl
+
+pub par : (j : ℕ) (k h : ℕ → ℕ) → j < 10 → ((n : ℕ) → k n < 10)
+  → dez (λ m. dez (λ n. cond (eqb m j) (cond (eqb n (k m)) (h m) 0) 0)) ≡ h j
+par j k h menor menores =
+  dez_igual (λ m. dez (λ n. cond (eqb m j) (cond (eqb n (k m)) (h m) 0) 0)) (λ m. cond (eqb m j) (h m) 0)
+      (λ m _. se (eqb m j) (k m) (h m) (menores m))
+    ∙ unico j h menor
+
+pub um_algarismo : (s : ℕ) → verificador s < 10
+um_algarismo s = grind
+
+tanto_faz : (a f s t : ℕ) → tem a f (s % 11) ((t + 2 * verificador s) % 11) ≡ tem a f (s % 11) (t % 11)
+tanto_faz a f s t =
+  let casos : (s % 11 ≡ 0) ⊎ (s % 11 ≡ 1) ⊎ (2 ≤ s % 11) = omega in
+  elim casos [ inl z ↦ grind | inr (inl u) ↦ grind | inr (inr m) ↦ grind ]
+
+-- ---- Trocar a lista de gêmeos pelo teste curto
+
+tres_casos : (p q : Bool) → (p ≡ false) ⊎ ((p ≡ true) × (q ≡ true)) ⊎ ((p ≡ true) × (q ≡ false))
+tres_casos false _ = inl refl
+tres_casos true true = inr (inl (refl, refl))
+tres_casos true false = inr (inr (refl, refl))
+
+-- Nos repetidos, nem o 1º nem o 6º algarismo pode mudar: o teste curto também diz não.
+no_teste_curto : (a b c d e f g h i j k : ℕ)
+  → algarismos [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → tem_gemeo [ a, b, c, d, e, f, g, h, i, j, k ]
+    ≡ (confere [ a, b, c, d, e, f, g, h, i, j, k ]
+        && tem a f (soma 10 [ a, b, c, d, e, f, g, h, i ] % 11) (soma 11 [ a, b, c, d, e, f, g, h, i, j ] % 11))
+no_teste_curto a b c d e f g h i j k dig =
+  let cpf : List ℕ = [ a, b, c, d, e, f, g, h, i, j, k ] in
+  let curto = teste_curto a b c d e f g h i j k grind grind in
+  elim (tres_casos (confere cpf) (repetido cpf))
+    [ inl nao ↦ grind only (nao)
+    | inr (inl (sim, rep)) ↦
+        let nenhum = sozinho_em a b c d e f g h i j k sim rep in
+        grind only (sim, rep, curto, nenhum)
+    | inr (inr (sim, rep)) ↦
+        let ok : valido cpf ≡ true = grind only (sim, rep) in
+        let achou = busca cpf ok in
+        grind only (sim, rep, curto, achou) ]
+
+-- ---- Os 9 primeiros algarismos decidem tudo
+
+pub em_nove : (P : List ℕ → Type 0) → ((a b c d e f g h i : ℕ) → P [ a, b, c, d, e, f, g, h, i ])
+  → (l : List ℕ) → length l ≡ 9 → P l
+em_nove P p [] t = absurd omega
+em_nove P p (_ ∷ []) t = absurd omega
+em_nove P p (_ ∷ _ ∷ []) t = absurd omega
+em_nove P p (_ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_nove P p (_ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_nove P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_nove P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_nove P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_nove P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_nove P p (a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ i ∷ []) t = p a b c d e f g h i
+em_nove P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) t = absurd omega
+
+os_dois : (a b c d e f g h i : ℕ) → algarismos [ a, b, c, d, e, f, g, h, i ] ≡ true
+  → total 2 (λ s. um (tem_gemeo ([ a, b, c, d, e, f, g, h, i ] ++ s)))
+    ≡ um (tem a f (soma 10 [ a, b, c, d, e, f, g, h, i ] % 11) (soma 11 [ a, b, c, d, e, f, g, h, i ] % 11))
+unfolding total
+os_dois a b c d e f g h i dig =
+  let S : ℕ = soma 10 [ a, b, c, d, e, f, g, h, i ] in
+  let T : ℕ = soma 11 [ a, b, c, d, e, f, g, h, i ] in
+  let U : ℕ → ℕ = λ j. soma 11 [ a, b, c, d, e, f, g, h, i, j ] in
+  let H : ℕ → ℕ = λ j. um (tem a f (S % 11) (U j % 11)) in
+  dez_igual (λ j. dez (λ k. um (tem_gemeo [ a, b, c, d, e, f, g, h, i, j, k ])))
+      (λ j. dez (λ k. cond (eqb j (verificador S)) (cond (eqb k (verificador (U j))) (H j) 0) 0))
+      (λ j hj.
+        dez_igual (λ k. um (tem_gemeo [ a, b, c, d, e, f, g, h, i, j, k ]))
+          (λ k. cond (eqb j (verificador S)) (cond (eqb k (verificador (U j))) (H j) 0) 0)
+          (λ k hk.
+            let todos : algarismos [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true = grind only (dig, hj, hk) in
+            ap um (no_teste_curto a b c d e f g h i j k todos)
+              ∙ so_um_par a b c d e f g h i j k (tem a f (S % 11) (U j % 11)) todos))
+    ∙ par (verificador S) (λ j. verificador (U j)) H (um_algarismo S) (λ j. um_algarismo (U j))
+    ∙ (let mesma : U (verificador S) % 11 ≡ (T + 2 * verificador S) % 11 = omega in
+        ap (λ y. um (tem a f (S % 11) y)) mesma)
+    ∙ ap um (tanto_faz a f S T)
+
+pub os_nove : total 11 (λ l. um (tem_gemeo l))
+    ≡ total 9 (λ r. um (tem (get_or r 0 0) (get_or r 5 0) (soma 10 r % 11) (soma 11 r % 11)))
+os_nove =
+  total_junta 9 2 (λ l. um (tem_gemeo l))
+    ∙ total_igual 9 (λ r. total 2 (λ s. um (tem_gemeo (r ++ s))))
+        (λ r. um (tem (get_or r 0 0) (get_or r 5 0) (soma 10 r % 11) (soma 11 r % 11)))
+        (em_nove
+          (λ r. algarismos r ≡ true → total 2 (λ s. um (tem_gemeo (r ++ s)))
+            ≡ um (tem (get_or r 0 0) (get_or r 5 0) (soma 10 r % 11) (soma 11 r % 11))) os_dois)
+
+-- ---- Do fim para o começo, uma tabela por algarismo
+
+-- Os três últimos algarismos, para um 1º e um 6º fixos.
+abbrev fim : (a f : ℕ) → Tabela
+fim a f = tabela 3 4 5 (anota (λ x y. um (tem a f x y)))
+
+os_tres : (a f x y : ℕ) → x < 11 → y < 11
+  → total 3 (λ u. um (tem a f ((x + soma 4 u) % 11) ((y + soma 5 u) % 11))) ≡ entrada (fim a f) x y
+os_tres a f x y hx hy =
+  total_igual 3 (λ u. um (tem a f ((x + soma 4 u) % 11) ((y + soma 5 u) % 11)))
+      (λ u. entrada (anota (λ x y. um (tem a f x y))) ((x + soma 4 u) % 11) ((y + soma 5 u) % 11))
+      (λ u _ _. sym (entrada_anota (λ x y. um (tem a f x y)) ((x + soma 4 u) % 11) ((y + soma 5 u) % 11) omega omega))
+    ∙ por_tabela 3 4 5 (anota (λ x y. um (tem a f x y))) x y hx hy
+
+-- O 6º algarismo.
+abbrev meio : List Tabela → Tabela
+meio ts = anota (λ x y. dez (λ f. entrada (pega [] ts f) ((x + 5 * f) % 11) ((y + 6 * f) % 11)))
+
+os_quatro : (a x y : ℕ) → x < 11 → y < 11
+  → total 4 (λ r. um (tem a (get_or r 0 0) ((x + soma 5 r) % 11) ((y + soma 6 r) % 11)))
+    ≡ entrada (meio (onze (fim a))) x y
+os_quatro a x y hx hy =
+  abre 3 (λ r. um (tem a (get_or r 0 0) ((x + soma 5 r) % 11) ((y + soma 6 r) % 11)))
+    ∙ dez_igual
+        (λ f. total 3 (λ u. um (tem a f ((x + (5 * f + soma 4 u)) % 11) ((y + (6 * f + soma 5 u)) % 11))))
+        (λ f. entrada (pega [] (onze (fim a)) f) ((x + 5 * f) % 11) ((y + 6 * f) % 11))
+        (λ f hf.
+          let menor : f < 11 = omega in
+          total_igual 3 (λ u. um (tem a f ((x + (5 * f + soma 4 u)) % 11) ((y + (6 * f + soma 5 u)) % 11)))
+              (λ u. um (tem a f (((x + 5 * f) % 11 + soma 4 u) % 11) (((y + 6 * f) % 11 + soma 5 u) % 11)))
+              (λ u _ _.
+                let p : (x + (5 * f + soma 4 u)) % 11 ≡ ((x + 5 * f) % 11 + soma 4 u) % 11 = omega in
+                let q : (y + (6 * f + soma 5 u)) % 11 ≡ ((y + 6 * f) % 11 + soma 5 u) % 11 = omega in
+                nos_dois (λ x y. um (tem a f x y)) p q)
+            ∙ os_tres a f ((x + 5 * f) % 11) ((y + 6 * f) % 11) omega omega
+            ∙ ap (λ t. entrada t ((x + 5 * f) % 11) ((y + 6 * f) % 11)) (sym (pega_onze [] (fim a) f menor)))
+    ∙ sym
+        (entrada_anota (λ x y. dez (λ f. entrada (pega [] (onze (fim a)) f) ((x + 5 * f) % 11) ((y + 6 * f) % 11))) x y
+          hx hy)
+
+-- Do 2º ao 5º algarismo.
+em_quatro : (P : List ℕ → Type 0) → ((a b c d : ℕ) → P [ a, b, c, d ]) → (l : List ℕ) → length l ≡ 4 → P l
+em_quatro P p [] t = absurd omega
+em_quatro P p (_ ∷ []) t = absurd omega
+em_quatro P p (_ ∷ _ ∷ []) t = absurd omega
+em_quatro P p (_ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_quatro P p (a ∷ b ∷ c ∷ d ∷ []) t = p a b c d
+em_quatro P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) t = absurd omega
+
+abbrev conta : (a : ℕ) → ℕ
+conta a = entrada (tabela 4 9 10 (meio (onze (fim a)))) ((10 * a) % 11) ((11 * a) % 11)
+
+os_oito : (a : ℕ)
+  → total 8 (λ r. um (tem a (get_or r 4 0) ((10 * a + soma 9 r) % 11) ((11 * a + soma 10 r) % 11))) ≡ conta a
+os_oito a =
+  let F : List ℕ → ℕ =
+        λ r. um (tem a (get_or r 4 0) ((10 * a + soma 9 r) % 11) ((11 * a + soma 10 r) % 11)) in
+  let t : Tabela = meio (onze (fim a)) in
+  let passo_a_passo : (l : List ℕ) → length l ≡ 4 → algarismos l ≡ true
+        → total 4 (λ r. F (l ++ r)) ≡ entrada t (((10 * a) % 11 + soma 9 l) % 11) (((11 * a) % 11 + soma 10 l) % 11) =
+        em_quatro
+          (λ l. algarismos l ≡ true
+            → total 4 (λ r. F (l ++ r)) ≡ entrada t (((10 * a) % 11 + soma 9 l) % 11) (((11 * a) % 11 + soma 10 l) % 11))
+          (λ b c d e _.
+            total_igual 4 (λ r. F ([ b, c, d, e ] ++ r))
+                (λ r.
+                  um (tem a (get_or r 0 0) ((((10 * a) % 11 + soma 9 [ b, c, d, e ]) % 11 + soma 5 r) % 11)
+                    ((((11 * a) % 11 + soma 10 [ b, c, d, e ]) % 11 + soma 6 r) % 11)))
+                (λ r _ _.
+                  let p : (10 * a + (9 * b + (8 * c + (7 * d + (6 * e + soma 5 r))))) % 11
+                        ≡ (((10 * a) % 11 + soma 9 [ b, c, d, e ]) % 11 + soma 5 r) % 11 = omega in
+                  let q : (11 * a + (10 * b + (9 * c + (8 * d + (7 * e + soma 6 r))))) % 11
+                        ≡ (((11 * a) % 11 + soma 10 [ b, c, d, e ]) % 11 + soma 6 r) % 11 = omega in
+                  nos_dois (λ x y. um (tem a (get_or r 0 0) x y)) p q)
+              ∙ os_quatro a (((10 * a) % 11 + soma 9 [ b, c, d, e ]) % 11)
+                  (((11 * a) % 11 + soma 10 [ b, c, d, e ]) % 11) omega omega) in
+  total_junta 4 4 F
+    ∙ total_igual 4 (λ l. total 4 (λ r. F (l ++ r)))
+        (λ l. entrada t (((10 * a) % 11 + soma 9 l) % 11) (((11 * a) % 11 + soma 10 l) % 11)) passo_a_passo
+    ∙ por_tabela 4 9 10 t ((10 * a) % 11) ((11 * a) % 11) omega omega
+
+-- O 1º algarismo, e a conta inteira, que o conferidor faz na hora.
+a_conta : dez conta ≡ 165123966
+a_conta = refl
+
+pub os_que_tem : total 11 (λ l. um (tem_gemeo l)) ≡ 165123966
+os_que_tem =
+  os_nove
+    ∙ abre 8 (λ r. um (tem (get_or r 0 0) (get_or r 5 0) (soma 10 r % 11) (soma 11 r % 11)))
+    ∙ dez_igual
+        (λ a. total 8 (λ r. um (tem a (get_or r 4 0) ((10 * a + soma 9 r) % 11) ((11 * a + soma 10 r) % 11))))
+        conta (λ a _. os_oito a)
+    ∙ a_conta

@@ -1,0 +1,34 @@
+-- O que o veredito afirma sobre o programa inteiro. Isto deixa de compilar se `main` perder uma marca ou uma cláusula.
+-- Adaptado do exemplo `echo` da Rattle (Copyright 2026 Anthropic PBC, Apache-2.0).
+from RattleGenerated.Prelude use ThisTarget
+mod Guarantee ⦃this_target : ThisTarget⦄ where
+from Rattle.cpf_gemeo.contracts use main-guarantee
+from Rattle.cpf_gemeo.specs use Fim, SoEscreve, codigo, digitados, resposta
+from Rattle.std.specs.Lemmas.Claims use AlwaysOfCalls, EndsOfCalls
+from RattleGenerated.Logic.Special use Both
+from RattleGenerated.Prelude use List, drop, false, true, ℕ, ◌≡◌
+from RattleGuarantees.Guarantee use Claim
+from RattleLinuxInputs.Inputs use Inputs
+from RattleStatements.Io.Models use strings_are
+from std.Option use none
+
+-- Para quaisquer argumentos:
+-- * a cada chamada ao sistema, o programa só pediu para escrever a resposta na saída padrão;
+-- * no fim, a resposta foi escrita inteira e o código de saída é o da regra, ou o sistema recusou e o código é 1;
+-- * o programa nunca entra em pânico (não aborta por estouro, índice fora do lugar ou coisa parecida).
+abbrev promessa {𝓁} : (argumentos : List (List ℕ)) → Claim {0, 0}
+promessa argumentos = record {
+  always = AlwaysOfCalls (SoEscreve (resposta (digitados (drop 1 argumentos))));
+  ensures =
+      EndsOfCalls (SoEscreve (resposta (digitados (drop 1 argumentos))))
+        λ saida pedidos.
+          Both {𝓁, _, _} (Unit {0})
+            (Fim (resposta (digitados (drop 1 argumentos))) (codigo (digitados (drop 1 argumentos))) saida pedidos);
+  may_panic = false;
+  total = none;
+  detaches = true;
+  limit = none;
+}
+
+e_isto {𝓁} : (entrada : Inputs) → main-guarantee {𝓁} entrada ≡ promessa {𝓁} entrada.arguments
+e_isto entrada = λ i. promessa {𝓁} (strings_are entrada.arguments i)

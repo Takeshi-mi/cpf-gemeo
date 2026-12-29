@@ -1,0 +1,169 @@
+-- A conta por trás dos gêmeos: por que só o 1º e o 6º algarismo podem mudar sozinhos.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, ltb, refl, take, true, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from native.List use get_or, set
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.cpf_gemeo.specs use Gemeos, confere, diferencas, repetido, soma, valido, verificador
+from Rattle.cpf_gemeo.specs.Interno use primeiro, sexto, troca
+
+-- Para provar algo de toda lista de 11 números, basta prová-lo de [ a, b, c, d, e, f, g, h, i, j, k ].
+pub em_onze : (P : List ℕ → Type 0)
+  → ((a b c d e f g h i j k : ℕ) → P [ a, b, c, d, e, f, g, h, i, j, k ])
+  → (l : List ℕ) → length l ≡ 11 → P l
+em_onze P p [] t = absurd omega
+em_onze P p (_ ∷ []) t = absurd omega
+em_onze P p (_ ∷ _ ∷ []) t = absurd omega
+em_onze P p (_ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_onze P p (_ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_onze P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_onze P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_onze P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_onze P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_onze P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_onze P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) t = absurd omega
+em_onze P p (a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ i ∷ j ∷ k ∷ []) t = p a b c d e f g h i j k
+em_onze P p (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) t = absurd omega
+
+-- Dois números em que a conta fecha e que diferem em um algarismo só.
+abbrev pub Irmaos : List ℕ → List ℕ → Type 0
+Irmaos a b = (confere a ≡ true) × (confere b ≡ true) × (diferencas a b ≡ 1)
+
+-- Sem diferença nenhuma, as listas são iguais.
+pub iguais : (x y : List ℕ) → length x ≡ length y → diferencas x y ≡ 0 → x ≡ y
+iguais [] [] _ _ = refl
+iguais [] (_ ∷ _) t _ = absurd omega
+iguais (_ ∷ _) [] t _ = absurd omega
+iguais (a ∷ x) (b ∷ y) t z = grind (iguais x y)
+
+-- Com uma diferença só, a segunda lista é a primeira com um algarismo trocado.
+pub uma_so : (x y : List ℕ) → length x ≡ length y → diferencas x y ≡ 1
+  → (m : ℕ) × (n : ℕ) × (m < length x) × (y ≡ set x m n) × (get_or x m 0 ≢ n)
+uma_so [] [] _ z = absurd omega
+uma_so [] (_ ∷ _) t _ = absurd omega
+uma_so (_ ∷ _) [] t _ = absurd omega
+uma_so (a ∷ x) (b ∷ y) t z =
+  let casos : (a ≡ b) ⊎ (a ≢ b) = omega in
+  elim casos
+    [ inl igual ↦
+        let r = uma_so x y omega grind in
+        (suc r.0, r.1, omega r.2, grind (r.3, igual), r.4)
+    | inr difere ↦ (zero, b, omega, grind (iguais x y), difere) ]
+
+-- Trocar um algarismo só e a conta continuar fechando: tem de ser o 1º ou o 6º, e a troca é a que `gemeos` faz.
+pub completo : (a b c d e f g h i j k m n : ℕ) → m < 11
+  → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → confere (set [ a, b, c, d, e, f, g, h, i, j, k ] m n) ≡ true
+  → get_or [ a, b, c, d, e, f, g, h, i, j, k ] m 0 ≢ n
+  → (primeiro [ a, b, c, d, e, f, g, h, i, j, k ] ≡ Some (set [ a, b, c, d, e, f, g, h, i, j, k ] m n))
+    ⊎ (sexto [ a, b, c, d, e, f, g, h, i, j, k ] ≡ Some (set [ a, b, c, d, e, f, g, h, i, j, k ] m n))
+completo a b c d e f g h i j k zero n _ v w ne = inl grind
+completo a b c d e f g h i j k (suc zero) n _ v w ne = absurd grind
+completo a b c d e f g h i j k (suc (suc zero)) n _ v w ne = absurd grind
+completo a b c d e f g h i j k (suc (suc (suc zero))) n _ v w ne = absurd grind
+completo a b c d e f g h i j k (suc (suc (suc (suc zero)))) n _ v w ne = absurd grind
+completo a b c d e f g h i j k (suc (suc (suc (suc (suc zero))))) n _ v w ne = inr grind
+completo a b c d e f g h i j k (suc (suc (suc (suc (suc (suc zero)))))) n _ v w ne = absurd grind
+completo a b c d e f g h i j k (suc (suc (suc (suc (suc (suc (suc zero))))))) n _ v w ne = absurd grind
+completo a b c d e f g h i j k (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))) n _ v w ne = absurd grind
+completo a b c d e f g h i j k (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))) n _ v w ne = absurd grind
+completo a b c d e f g h i j k (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))) n _ v w ne = absurd grind
+completo a b c d e f g h i j k (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc m))))))))))) n t v w ne = absurd omega
+
+-- E a troca que `gemeos` faz dá sempre um irmão.
+pub correto1 : (a b c d e f g h i j k : ℕ) (outro : List ℕ)
+  → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → primeiro [ a, b, c, d, e, f, g, h, i, j, k ] ≡ Some outro
+  → Irmaos [ a, b, c, d, e, f, g, h, i, j, k ] outro
+correto1 a b c d e f g h i j k outro v p = (v, grind, grind)
+
+pub correto6 : (a b c d e f g h i j k : ℕ) (outro : List ℕ)
+  → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → sexto [ a, b, c, d, e, f, g, h, i, j, k ] ≡ Some outro
+  → Irmaos [ a, b, c, d, e, f, g, h, i, j, k ] outro
+correto6 a b c d e f g h i j k outro v p = (v, grind, grind)
+
+-- São 11 algarismos.
+pub tamanho : (l : List ℕ) → confere l ≡ true → length l ≡ 11
+tamanho l v = grind
+
+pub completo_em : (cpf outro : List ℕ) → Irmaos cpf outro
+  → (primeiro cpf ≡ Some outro) ⊎ (sexto cpf ≡ Some outro)
+completo_em cpf outro g =
+  let t = tamanho cpf g.0 in
+  let r = uma_so cpf outro (t ∙ sym (tamanho outro g.1)) g.2 in
+  let caso = em_onze
+        (λ l. (m n : ℕ) → m < 11 → confere l ≡ true → confere (set l m n) ≡ true → get_or l m 0 ≢ n
+          → (primeiro l ≡ Some (set l m n)) ⊎ (sexto l ≡ Some (set l m n)))
+        completo cpf t r.0 r.1 (omega (r.2, t)) g.0 (sym (ap confere r.3) ∙ g.1) r.4 in
+  subst (λ y. (primeiro cpf ≡ Some y) ⊎ (sexto cpf ≡ Some y)) (sym r.3) caso
+
+pub correto_em : (cpf outro : List ℕ) → confere cpf ≡ true
+  → (primeiro cpf ≡ Some outro) ⊎ (sexto cpf ≡ Some outro) → Irmaos cpf outro
+correto_em cpf outro v s =
+  elim s
+    [ inl um ↦
+        em_onze (λ l. confere l ≡ true → primeiro l ≡ Some outro → Irmaos l outro)
+          (λ a b c d e f g h i j k. correto1 a b c d e f g h i j k outro) cpf (tamanho cpf v) v um
+    | inr dois ↦
+        em_onze (λ l. confere l ≡ true → sexto l ≡ Some outro → Irmaos l outro)
+          (λ a b c d e f g h i j k. correto6 a b c d e f g h i j k outro) cpf (tamanho cpf v) v dois ]
+
+-- Os irmãos são exatamente os que `primeiro` e `sexto` dão.
+pub exatos : (cpf outro : List ℕ) → confere cpf ≡ true
+  → Irmaos cpf outro ↔ (primeiro cpf ≡ Some outro) ⊎ (sexto cpf ≡ Some outro)
+exatos cpf outro v = (completo_em cpf outro, correto_em cpf outro v)
+
+-- ---- Um número de algarismos repetidos não tem irmão. Por isso tanto faz procurar entre os válidos ou entre os que fecham.
+
+pub ao_contrario : (x y : List ℕ) → length x ≡ length y → diferencas x y ≡ diferencas y x
+ao_contrario [] [] _ = refl
+ao_contrario [] (_ ∷ _) t = absurd omega
+ao_contrario (_ ∷ _) [] t = absurd omega
+ao_contrario (a ∷ x) (b ∷ y) t = let resto = ao_contrario x y omega in grind
+
+sozinho : (x : ℕ) → x < 10
+  → (primeiro [ x, x, x, x, x, x, x, x, x, x, x ] ≡ None) × (sexto [ x, x, x, x, x, x, x, x, x, x, x ] ≡ None)
+sozinho zero _ = (refl, refl)
+sozinho (suc zero) _ = (refl, refl)
+sozinho (suc (suc zero)) _ = (refl, refl)
+sozinho (suc (suc (suc zero))) _ = (refl, refl)
+sozinho (suc (suc (suc (suc zero)))) _ = (refl, refl)
+sozinho (suc (suc (suc (suc (suc zero))))) _ = (refl, refl)
+sozinho (suc (suc (suc (suc (suc (suc zero)))))) _ = (refl, refl)
+sozinho (suc (suc (suc (suc (suc (suc (suc zero))))))) _ = (refl, refl)
+sozinho (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))) _ = (refl, refl)
+sozinho (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))) _ = (refl, refl)
+sozinho (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc x)))))))))) t = absurd omega
+
+pub sozinho_em : (a b c d e f g h i j k : ℕ)
+  → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true → repetido [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → (primeiro [ a, b, c, d, e, f, g, h, i, j, k ] ≡ None) × (sexto [ a, b, c, d, e, f, g, h, i, j, k ] ≡ None)
+sozinho_em a b c d e f g h i j k certo igual =
+  let menor : a < 10 = grind in
+  let todos : [ a, b, c, d, e, f, g, h, i, j, k ] ≡ [ a, a, a, a, a, a, a, a, a, a, a ] = grind in
+  subst (λ l. (primeiro l ≡ None) × (sexto l ≡ None)) (sym todos) (sozinho a menor)
+
+pub nunca_repetido : (cpf outro : List ℕ) → Irmaos cpf outro → repetido outro ≡ false
+nunca_repetido cpf outro g =
+  let t = tamanho outro g.1 in
+  let volta : Irmaos outro cpf = (g.1, g.0, ao_contrario outro cpf (t ∙ sym (tamanho cpf g.0)) ∙ g.2) in
+  let casos : (repetido outro ≡ false) ⊎ (repetido outro ≡ true) = grind in
+  elim casos
+    [ inl nao ↦ nao
+    | inr sim ↦
+        let nenhum =
+          em_onze (λ l. confere l ≡ true → repetido l ≡ true → (primeiro l ≡ None) × (sexto l ≡ None))
+            sozinho_em outro t g.1 sim in
+        absurd (elim (completo_em outro cpf volta) [ inl um ↦ grind only (um, nenhum) | inr dois ↦ grind only (dois, nenhum) ]) ]
+
+pub de_irmaos : (cpf outro : List ℕ) → valido cpf ≡ true → Irmaos cpf outro → Gemeos cpf outro
+de_irmaos cpf outro certo g = let nao = nunca_repetido cpf outro g in (certo, grind only (g.1, nao), g.2)
+
+pub de_gemeos : (cpf outro : List ℕ) → Gemeos cpf outro → Irmaos cpf outro
+de_gemeos cpf outro g = (grind only (g.0), grind only (g.1), g.2)
+
+pub dentro : (cpf : List ℕ) → valido cpf ≡ true → confere cpf ≡ true
+dentro cpf certo = grind only (certo)

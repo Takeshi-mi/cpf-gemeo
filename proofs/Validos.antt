@@ -1,0 +1,118 @@
+-- Quantos CPFs válidos existem: os 9 primeiros algarismos são livres, os 2 últimos saem da conta, e saem os 10 repetidos.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, drop, eqb, false, inl, inr, length, not, refl, true, ℕ,
+    ◌%◌, ◌&&◌, ◌+◌, ◌++◌, ◌<◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from native.List use get_or
+from std.Path use ap, sym, ◌∙◌
+from Rattle.cpf_gemeo.specs use algarismos, confere, dez, repetido, so_tem, soma, valido, verificador
+from Rattle.cpf_gemeo.crate.proofs.Conta use em_onze
+from Rattle.cpf_gemeo.crate.proofs.Contagem use em_nove, par, so_um_par, um_algarismo
+from Rattle.cpf_gemeo.crate.proofs.Somas use
+    abre, dez_igual, nenhuma, todas, total, total_igual, total_junta, total_mais, um, unico
+
+-- ---- Para cada começo de 9 algarismos, um final só
+
+e_sim : (b : Bool) → b ≡ (b && true)
+e_sim true = refl
+e_sim false = refl
+
+um_final : (a b c d e f g h i : ℕ) → algarismos [ a, b, c, d, e, f, g, h, i ] ≡ true
+  → total 2 (λ s. um (confere ([ a, b, c, d, e, f, g, h, i ] ++ s))) ≡ 1
+unfolding total
+um_final a b c d e f g h i dig =
+  let S : ℕ = soma 10 [ a, b, c, d, e, f, g, h, i ] in
+  let U : ℕ → ℕ = λ j. soma 11 [ a, b, c, d, e, f, g, h, i, j ] in
+  dez_igual (λ j. dez (λ k. um (confere [ a, b, c, d, e, f, g, h, i, j, k ])))
+      (λ j. dez (λ k. cond (eqb j (verificador S)) (cond (eqb k (verificador (U j))) 1 0) 0))
+      (λ j hj.
+        dez_igual (λ k. um (confere [ a, b, c, d, e, f, g, h, i, j, k ]))
+          (λ k. cond (eqb j (verificador S)) (cond (eqb k (verificador (U j))) 1 0) 0)
+          (λ k hk.
+            let todos : algarismos [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true = grind only (dig, hj, hk) in
+            ap um (e_sim (confere [ a, b, c, d, e, f, g, h, i, j, k ])) ∙ so_um_par a b c d e f g h i j k true todos))
+    ∙ par (verificador S) (λ j. verificador (U j)) (λ _. 1) (um_algarismo S) (λ j. um_algarismo (U j))
+
+os_que_fecham : total 11 (λ l. um (confere l)) ≡ 1000000000
+os_que_fecham =
+  total_junta 9 2 (λ l. um (confere l))
+    ∙ total_igual 9 (λ r. total 2 (λ s. um (confere (r ++ s)))) (λ _. 1)
+        (em_nove (λ r. algarismos r ≡ true → total 2 (λ s. um (confere (r ++ s))) ≡ 1) um_final)
+    ∙ todas 9
+
+-- ---- Os 10 repetidos
+
+fecha : (x : ℕ) → x < 10 → confere [ x, x, x, x, x, x, x, x, x, x, x ] ≡ true
+fecha zero _ = refl
+fecha (suc zero) _ = refl
+fecha (suc (suc zero)) _ = refl
+fecha (suc (suc (suc zero))) _ = refl
+fecha (suc (suc (suc (suc zero)))) _ = refl
+fecha (suc (suc (suc (suc (suc zero))))) _ = refl
+fecha (suc (suc (suc (suc (suc (suc zero)))))) _ = refl
+fecha (suc (suc (suc (suc (suc (suc (suc zero))))))) _ = refl
+fecha (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))) _ = refl
+fecha (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))) _ = refl
+fecha (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc x)))))))))) t = absurd omega
+
+um_repetido : (a b c d e f g h i j k : ℕ) → algarismos [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → um (confere [ a, b, c, d, e, f, g, h, i, j, k ] && repetido [ a, b, c, d, e, f, g, h, i, j, k ])
+    ≡ um (so_tem a [ b, c, d, e, f, g, h, i, j, k ])
+um_repetido a b c d e f g h i j k dig =
+  let menor : a < 10 = grind only (dig) in
+  let casos : (so_tem a [ b, c, d, e, f, g, h, i, j, k ] ≡ true) ⊎ (so_tem a [ b, c, d, e, f, g, h, i, j, k ] ≡ false) =
+        grind in
+  elim casos
+    [ inl sim ↦
+        let todos : [ a, b, c, d, e, f, g, h, i, j, k ] ≡ [ a, a, a, a, a, a, a, a, a, a, a ] = grind in
+        let ok : confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true = ap confere todos ∙ fecha a menor in
+        grind only (sim, ok)
+    | inr nao ↦ grind only (nao) ]
+
+-- Só uma lista de `n` algarismos tem todos iguais a `a`.
+uma : (n a : ℕ) → a < 10 → total n (λ r. um (so_tem a r)) ≡ 1
+unfolding total
+uma zero a menor = refl
+uma (suc n) a menor =
+  dez_igual (λ d. total n (λ r. um (eqb d a && so_tem a r)))
+      (λ d. cond (eqb d a) (total n (λ r. um (so_tem a r))) 0)
+      (λ d _.
+        let casos : (eqb d a ≡ true) ⊎ (eqb d a ≡ false) = grind in
+        elim casos
+          [ inl sim ↦
+              ap (λ b. total n (λ r. um (b && so_tem a r))) sim
+                ∙ sym (ap (λ b. cond b (total n (λ r. um (so_tem a r))) 0) sim)
+          | inr nao ↦
+              ap (λ b. total n (λ r. um (b && so_tem a r))) nao ∙ nenhuma n
+                ∙ sym (ap (λ b. cond b (total n (λ r. um (so_tem a r))) 0) nao) ])
+    ∙ unico a (λ _. total n (λ r. um (so_tem a r))) menor
+    ∙ uma n a menor
+
+os_repetidos : total 11 (λ l. um (confere l && repetido l)) ≡ 10
+os_repetidos =
+  abre 10 (λ l. um (confere l && repetido l))
+    ∙ dez_igual (λ a. total 10 (λ r. um (confere (a ∷ r) && repetido (a ∷ r)))) (λ _. 1)
+        (λ a menor.
+          total_igual 10 (λ r. um (confere (a ∷ r) && repetido (a ∷ r))) (λ r. um (so_tem a r))
+              (λ r t dig.
+                em_onze
+                  (λ l. algarismos l ≡ true → um (confere l && repetido l) ≡ um (so_tem (get_or l 0 0) (drop 1 l)))
+                  um_repetido (a ∷ r) (ap suc t) (grind only (menor, dig)))
+            ∙ uma 10 a menor)
+
+-- ---- Os que sobram
+
+parte : (p q : Bool) → um p ≡ um (p && not q) + um (p && q)
+parte true true = refl
+parte true false = refl
+parte false _ = refl
+
+pub os_validos : total 11 (λ l. um (valido l)) ≡ 999999990
+os_validos =
+  let soma_dos_dois : total 11 (λ l. um (confere l))
+        ≡ total 11 (λ l. um (valido l)) + total 11 (λ l. um (confere l && repetido l)) =
+        total_igual 11 (λ l. um (confere l)) (λ l. um (valido l) + um (confere l && repetido l))
+            (λ l _ _. parte (confere l) (repetido l))
+          ∙ total_mais 11 (λ l. um (valido l)) (λ l. um (confere l && repetido l)) in
+  omega (soma_dos_dois, os_que_fecham, os_repetidos)

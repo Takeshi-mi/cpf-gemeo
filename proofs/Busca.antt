@@ -1,0 +1,223 @@
+-- A busca da especificação tenta as 110 trocas. Aqui se prova que ela dá a mesma lista que as duas contas do programa.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, ltb, refl, take, true, ℕ,
+    ◌%◌, ◌&&◌, ◌+◌, ◌++◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from native.List use get_or, set
+from std.List use append-nil, map
+from std.Path use ap, sym, ◌∙◌
+from Rattle.cpf_gemeo.specs use confere, diferencas, gemeos, os_que, soma, tentativas, valido
+from Rattle.cpf_gemeo.specs.Interno use lista, primeiro, sexto
+from Rattle.cpf_gemeo.crate.proofs.Conta use Irmaos, dentro, em_onze, nunca_repetido, tamanho
+
+abbrev dez : List ℕ
+dez = [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ]
+
+-- O teste da especificação, sem olhar se os algarismos são todos iguais. No fim do arquivo se vê que dá no mesmo.
+abbrev passa : List ℕ → List ℕ → Bool
+passa cpf outro = confere outro && eqb (diferencas cpf outro) 1
+
+-- Se nenhuma troca de uma posição passa no teste, a busca pode pular essa posição.
+pula : (p : List ℕ → Bool) (f : ℕ → List ℕ) → ((n : ℕ) → p (f n) ≡ false)
+  → (ns : List ℕ) (resto : List (List ℕ)) → os_que p (map f ns ++ resto) ≡ os_que p resto
+pula p f nao [] resto = refl
+pula p f nao (n ∷ ns) resto = grind (nao n, pula p f nao ns resto)
+
+-- Os números de `ns` que passam no teste `q`, levados por `f`.
+abbrev escolhe : (ℕ → Bool) → (ℕ → List ℕ) → List ℕ → List (List ℕ)
+escolhe q f [] = []
+escolhe q f (n ∷ ns) = cond (q n) (f n ∷ escolhe q f ns) (escolhe q f ns)
+
+mesmos : (p : List ℕ → Bool) (f : ℕ → List ℕ) (q : ℕ → Bool) → ((n : ℕ) → p (f n) ≡ q n)
+  → (ns : List ℕ) (resto : List (List ℕ)) → os_que p (map f ns ++ resto) ≡ escolhe q f ns ++ os_que p resto
+mesmos p f q igual [] resto = refl
+mesmos p f q igual (n ∷ ns) resto = grind (igual n, mesmos p f q igual ns resto)
+
+-- Se só o algarismo `t` passa no teste, a busca acha uma troca, ou nenhuma quando `t` não é um algarismo.
+so_um : (f : ℕ → List ℕ) (t : ℕ) → escolhe (λ n. ltb n 10 && eqb n t) f dez ≡ cond (ltb t 10) [ f t ] []
+so_um f zero = refl
+so_um f (suc zero) = refl
+so_um f (suc (suc zero)) = refl
+so_um f (suc (suc (suc zero))) = refl
+so_um f (suc (suc (suc (suc zero)))) = refl
+so_um f (suc (suc (suc (suc (suc zero))))) = refl
+so_um f (suc (suc (suc (suc (suc (suc zero)))))) = refl
+so_um f (suc (suc (suc (suc (suc (suc (suc zero))))))) = refl
+so_um f (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))) = refl
+so_um f (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))) = refl
+so_um f (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc t)))))))))) = grind
+
+-- O algarismo que serve na 1ª e na 6ª posição. Quando nenhum serve, 10.
+abbrev t1 : List ℕ → ℕ → ℕ
+t1 l a = cond (eqb (soma 10 (take 9 l) % 11) 1) ((a + 1) % 11) (cond (eqb (soma 10 (take 9 l) % 11) 0) ((a + 10) % 11) 10)
+
+abbrev t6 : List ℕ → ℕ → ℕ
+t6 l f =
+    cond (eqb (soma 10 (take 9 l) % 11) 1 && eqb (soma 11 (take 10 l) % 11) 0) ((f + 2) % 11)
+      (cond (eqb (soma 10 (take 9 l) % 11) 0 && eqb (soma 11 (take 10 l) % 11) 1) ((f + 9) % 11) 10)
+
+p1 : (a b c d e f g h i j k n : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → passa [ a, b, c, d, e, f, g, h, i, j, k ] [ n, b, c, d, e, f, g, h, i, j, k ]
+    ≡ (ltb n 10 && eqb n (t1 [ a, b, c, d, e, f, g, h, i, j, k ] a))
+p1 a b c d e f g h i j k n v = grind
+
+p6 : (a b c d e f g h i j k n : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → passa [ a, b, c, d, e, f, g, h, i, j, k ] [ a, b, c, d, e, n, g, h, i, j, k ]
+    ≡ (ltb n 10 && eqb n (t6 [ a, b, c, d, e, f, g, h, i, j, k ] f))
+p6 a b c d e f g h i j k n v =
+  let r1 = soma 10 [ a, b, c, d, e, f, g, h, i ] % 11 in
+  let r2 = soma 11 [ a, b, c, d, e, f, g, h, i, j ] % 11 in
+  let casos1 : (r1 ≡ 0) ⊎ (r1 ≡ 1) ⊎ (2 ≤ r1) = omega in
+  let casos2 : (r2 ≡ 0) ⊎ (r2 ≡ 1) ⊎ (2 ≤ r2) = omega in
+  elim casos1
+    [ inl um ↦ elim casos2 [ inl x ↦ grind | inr (inl x) ↦ grind | inr (inr x) ↦ grind ]
+    | inr (inl um) ↦ elim casos2 [ inl x ↦ grind | inr (inl x) ↦ grind | inr (inr x) ↦ grind ]
+    | inr (inr um) ↦ grind ]
+
+-- Nas outras nove posições, nenhuma troca passa.
+p2 : (a b c d e f g h i j k n : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → passa [ a, b, c, d, e, f, g, h, i, j, k ] [ a, n, c, d, e, f, g, h, i, j, k ] ≡ false
+p2 a b c d e f g h i j k n v = grind
+
+p3 : (a b c d e f g h i j k n : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → passa [ a, b, c, d, e, f, g, h, i, j, k ] [ a, b, n, d, e, f, g, h, i, j, k ] ≡ false
+p3 a b c d e f g h i j k n v = grind
+
+p4 : (a b c d e f g h i j k n : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → passa [ a, b, c, d, e, f, g, h, i, j, k ] [ a, b, c, n, e, f, g, h, i, j, k ] ≡ false
+p4 a b c d e f g h i j k n v = grind
+
+p5 : (a b c d e f g h i j k n : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → passa [ a, b, c, d, e, f, g, h, i, j, k ] [ a, b, c, d, n, f, g, h, i, j, k ] ≡ false
+p5 a b c d e f g h i j k n v = grind
+
+p7 : (a b c d e f g h i j k n : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → passa [ a, b, c, d, e, f, g, h, i, j, k ] [ a, b, c, d, e, f, n, h, i, j, k ] ≡ false
+p7 a b c d e f g h i j k n v = grind
+
+p8 : (a b c d e f g h i j k n : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → passa [ a, b, c, d, e, f, g, h, i, j, k ] [ a, b, c, d, e, f, g, n, i, j, k ] ≡ false
+p8 a b c d e f g h i j k n v = grind
+
+p9 : (a b c d e f g h i j k n : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → passa [ a, b, c, d, e, f, g, h, i, j, k ] [ a, b, c, d, e, f, g, h, n, j, k ] ≡ false
+p9 a b c d e f g h i j k n v = grind
+
+p10 : (a b c d e f g h i j k n : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → passa [ a, b, c, d, e, f, g, h, i, j, k ] [ a, b, c, d, e, f, g, h, i, n, k ] ≡ false
+p10 a b c d e f g h i j k n v = grind
+
+p11 : (a b c d e f g h i j k n : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → passa [ a, b, c, d, e, f, g, h, i, j, k ] [ a, b, c, d, e, f, g, h, i, j, n ] ≡ false
+p11 a b c d e f g h i j k n v = grind
+
+-- As 110 tentativas são 11 grupos de 10.
+abbrev grupos : (a b c d e f g h i j k : ℕ) → List (List ℕ)
+grupos a b c d e f g h i j k =
+    map (λ n. [ n, b, c, d, e, f, g, h, i, j, k ]) dez
+      ++ (map (λ n. [ a, n, c, d, e, f, g, h, i, j, k ]) dez
+      ++ (map (λ n. [ a, b, n, d, e, f, g, h, i, j, k ]) dez
+      ++ (map (λ n. [ a, b, c, n, e, f, g, h, i, j, k ]) dez
+      ++ (map (λ n. [ a, b, c, d, n, f, g, h, i, j, k ]) dez
+      ++ (map (λ n. [ a, b, c, d, e, n, g, h, i, j, k ]) dez
+      ++ (map (λ n. [ a, b, c, d, e, f, n, h, i, j, k ]) dez
+      ++ (map (λ n. [ a, b, c, d, e, f, g, n, i, j, k ]) dez
+      ++ (map (λ n. [ a, b, c, d, e, f, g, h, n, j, k ]) dez
+      ++ (map (λ n. [ a, b, c, d, e, f, g, h, i, n, k ]) dez
+      ++ (map (λ n. [ a, b, c, d, e, f, g, h, i, j, n ]) dez ++ []))))))))))
+
+onze_grupos : (a b c d e f g h i j k : ℕ)
+  → tentativas [ a, b, c, d, e, f, g, h, i, j, k ] ≡ grupos a b c d e f g h i j k
+onze_grupos a b c d e f g h i j k = refl
+
+junta_um : (p : List ℕ → Bool) (f : ℕ → List ℕ) (t : ℕ)
+  → ((n : ℕ) → p (f n) ≡ (ltb n 10 && eqb n t))
+  → (resto : List (List ℕ)) → os_que p (map f dez ++ resto) ≡ cond (ltb t 10) [ f t ] [] ++ os_que p resto
+junta_um p f t igual resto =
+  mesmos p f (λ n. ltb n 10 && eqb n t) igual dez resto ∙ ap (◌++ os_que p resto) (so_um f t)
+
+busca_em : (a b c d e f g h i j k : ℕ) → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → os_que (passa [ a, b, c, d, e, f, g, h, i, j, k ]) (tentativas [ a, b, c, d, e, f, g, h, i, j, k ])
+    ≡ cond (ltb (t1 [ a, b, c, d, e, f, g, h, i, j, k ] a) 10)
+        [ [ t1 [ a, b, c, d, e, f, g, h, i, j, k ] a, b, c, d, e, f, g, h, i, j, k ] ] []
+      ++ cond (ltb (t6 [ a, b, c, d, e, f, g, h, i, j, k ] f) 10)
+        [ [ a, b, c, d, e, t6 [ a, b, c, d, e, f, g, h, i, j, k ] f, g, h, i, j, k ] ] []
+busca_em a b c d e f g h i j k v =
+  let l = [ a, b, c, d, e, f, g, h, i, j, k ] in
+  let p = passa l in
+  let f1 : ℕ → List ℕ = λ n. [ n, b, c, d, e, f, g, h, i, j, k ] in
+  let f2 : ℕ → List ℕ = λ n. [ a, n, c, d, e, f, g, h, i, j, k ] in
+  let f3 : ℕ → List ℕ = λ n. [ a, b, n, d, e, f, g, h, i, j, k ] in
+  let f4 : ℕ → List ℕ = λ n. [ a, b, c, n, e, f, g, h, i, j, k ] in
+  let f5 : ℕ → List ℕ = λ n. [ a, b, c, d, n, f, g, h, i, j, k ] in
+  let f6 : ℕ → List ℕ = λ n. [ a, b, c, d, e, n, g, h, i, j, k ] in
+  let f7 : ℕ → List ℕ = λ n. [ a, b, c, d, e, f, n, h, i, j, k ] in
+  let f8 : ℕ → List ℕ = λ n. [ a, b, c, d, e, f, g, n, i, j, k ] in
+  let f9 : ℕ → List ℕ = λ n. [ a, b, c, d, e, f, g, h, n, j, k ] in
+  let f10 : ℕ → List ℕ = λ n. [ a, b, c, d, e, f, g, h, i, n, k ] in
+  let f11 : ℕ → List ℕ = λ n. [ a, b, c, d, e, f, g, h, i, j, n ] in
+  let r11 = map f11 dez ++ [] in
+  let r10 = map f10 dez ++ r11 in
+  let r9 = map f9 dez ++ r10 in
+  let r8 = map f8 dez ++ r9 in
+  let r7 = map f7 dez ++ r8 in
+  let r6 = map f6 dez ++ r7 in
+  let r5 = map f5 dez ++ r6 in
+  let r4 = map f4 dez ++ r5 in
+  let r3 = map f3 dez ++ r4 in
+  let r2 = map f2 dez ++ r3 in
+  let g11 = pula p f11 (λ n. p11 a b c d e f g h i j k n v) dez [] in
+  let g10 = pula p f10 (λ n. p10 a b c d e f g h i j k n v) dez r11 ∙ g11 in
+  let g9 = pula p f9 (λ n. p9 a b c d e f g h i j k n v) dez r10 ∙ g10 in
+  let g8 = pula p f8 (λ n. p8 a b c d e f g h i j k n v) dez r9 ∙ g9 in
+  let g7 = pula p f7 (λ n. p7 a b c d e f g h i j k n v) dez r8 ∙ g8 in
+  let achou6 = cond (ltb (t6 l f) 10) [ f6 (t6 l f) ] [] in
+  let g6 = junta_um p f6 (t6 l f) (λ n. p6 a b c d e f g h i j k n v) r7 ∙ ap (achou6 ++◌) g7 ∙ append-nil achou6 in
+  let g5 = pula p f5 (λ n. p5 a b c d e f g h i j k n v) dez r6 ∙ g6 in
+  let g4 = pula p f4 (λ n. p4 a b c d e f g h i j k n v) dez r5 ∙ g5 in
+  let g3 = pula p f3 (λ n. p3 a b c d e f g h i j k n v) dez r4 ∙ g4 in
+  let g2 = pula p f2 (λ n. p2 a b c d e f g h i j k n v) dez r3 ∙ g3 in
+  let achou1 = cond (ltb (t1 l a) 10) [ f1 (t1 l a) ] [] in
+  ap (os_que p) (onze_grupos a b c d e f g h i j k) ∙ junta_um p f1 (t1 l a) (λ n. p1 a b c d e f g h i j k n v) r2 ∙ ap (achou1 ++◌) g2
+
+um_lado : (a b c d e f g h i j k : ℕ)
+  → cond (ltb (t1 [ a, b, c, d, e, f, g, h, i, j, k ] a) 10)
+        [ [ t1 [ a, b, c, d, e, f, g, h, i, j, k ] a, b, c, d, e, f, g, h, i, j, k ] ] []
+    ≡ lista (primeiro [ a, b, c, d, e, f, g, h, i, j, k ])
+um_lado a b c d e f g h i j k = grind
+
+outro_lado : (a b c d e f g h i j k : ℕ)
+  → cond (ltb (t6 [ a, b, c, d, e, f, g, h, i, j, k ] f) 10)
+        [ [ a, b, c, d, e, t6 [ a, b, c, d, e, f, g, h, i, j, k ] f, g, h, i, j, k ] ] []
+    ≡ lista (sexto [ a, b, c, d, e, f, g, h, i, j, k ])
+outro_lado a b c d e f g h i j k = grind
+
+-- As 110 tentativas dão o mesmo que as duas contas.
+duas_contas : (cpf : List ℕ) → confere cpf ≡ true
+  → os_que (passa cpf) (tentativas cpf) ≡ lista (primeiro cpf) ++ lista (sexto cpf)
+duas_contas cpf v =
+  em_onze (λ l. confere l ≡ true → os_que (passa l) (tentativas l) ≡ lista (primeiro l) ++ lista (sexto l))
+    (λ a b c d e f g h i j k w.
+      busca_em a b c d e f g h i j k w
+        ∙ ap (◌++ cond (ltb (t6 [ a, b, c, d, e, f, g, h, i, j, k ] f) 10)
+              [ [ a, b, c, d, e, t6 [ a, b, c, d, e, f, g, h, i, j, k ] f, g, h, i, j, k ] ] [])
+            (um_lado a b c d e f g h i j k)
+        ∙ ap (lista (primeiro [ a, b, c, d, e, f, g, h, i, j, k ]) ++◌) (outro_lado a b c d e f g h i j k))
+    cpf (tamanho cpf v) v
+
+-- Quem passa sem o teste dos repetidos passa também com ele: um número repetido nunca é irmão de outro.
+mesmo_teste : (cpf outro : List ℕ) → confere cpf ≡ true → passa cpf outro ≡ (valido outro && eqb (diferencas cpf outro) 1)
+mesmo_teste cpf outro certo =
+  let casos : (passa cpf outro ≡ true) ⊎ (passa cpf outro ≡ false) = grind in
+  elim casos
+    [ inl sim ↦
+        let g : Irmaos cpf outro = (certo, grind only (sim), grind only (sim)) in
+        let nao = nunca_repetido cpf outro g in
+        grind only (sim, nao)
+    | inr nao ↦ grind only (nao) ]
+
+pub busca : (cpf : List ℕ) → valido cpf ≡ true → gemeos cpf ≡ lista (primeiro cpf) ++ lista (sexto cpf)
+busca cpf v =
+  let certo = dentro cpf v in
+  sym (ap (λ p. os_que p (tentativas cpf)) (λ i outro. mesmo_teste cpf outro certo i)) ∙ duas_contas cpf certo

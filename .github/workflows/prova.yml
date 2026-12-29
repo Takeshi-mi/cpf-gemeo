@@ -1,0 +1,37 @@
+# Confere todas as provas e compara o programa com o validador independente a cada mudança.
+name: prova
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  prova:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RATTLE: ghcr.io/nwnuyhs/rattle@sha256:311298f7b81fefd0b96c1842b34e4d186b3b70daa3c72e475b139d0c92022126
+      # O SHA-256 que várias pessoas obtiveram compilando o código oficial: https://github.com/anthropics/rattle/issues/13
+      COMPILADOR: f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Confere o compilador da imagem
+        run: |
+          imagem=$(docker create "$RATTLE")
+          docker cp "$imagem:/opt/rattle/bin/rattle" "$RUNNER_TEMP/rattle"
+          docker rm "$imagem"
+          echo "$COMPILADOR  $RUNNER_TEMP/rattle" | sha256sum --check
+
+      - name: Confere as provas e compila
+        run: |
+          docker run --rm --network none -v "$PWD:/cpf-gemeo:ro" -v "$PWD/saida:/saida" "$RATTLE" \
+            rattle-run --proved --release --build-only -o /saida/cpf-gemeo /cpf-gemeo
+
+      - name: Compara com o validador independente
+        run: |
+          node testes/casos.mjs casos.txt
+          perl testes/compara.pl saida/cpf-gemeo casos.txt

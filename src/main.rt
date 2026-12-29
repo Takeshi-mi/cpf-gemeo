@@ -1,0 +1,246 @@
+//! Mostra os CPFs válidos que diferem de um CPF em um único algarismo.
+//!
+//! O que cada função promete está em `specs/Lib.antt`, e o compilador confere a prova de cada promessa.
+//!
+//! `le`, `escreve` e `main` são adaptações do exemplo `echo` da Rattle (Copyright 2026 Anthropic PBC, Apache-2.0).
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+ghost { from native.List use get_or };
+ghost { from Rattle.cpf_gemeo.specs.Interno use troca as trocado };
+
+use std::env::{self, Args};
+use std::io;
+
+const TELA: u32 = 1;
+
+/// Soma os algarismos com pesos que descem a partir de `peso`.
+#[total]
+fn soma(peso: u32, algarismos: &[u8]) -> u32
+    requires cabe { length algarismos.now < peso × peso ≤ 11 }
+    ensures { result ≡ specs.soma peso algarismos.now }
+{
+    let mut total = 0;
+    let mut atual = peso;
+    for &d in algarismos {
+        total += atual * d as u32;
+        atual -= 1;
+    }
+    total
+}
+
+/// O dígito verificador que a regra manda para a soma `s`.
+#[total]
+fn verificador(s: u32) -> u8
+    ensures { result ≡ specs.verificador s }
+{
+    let resto = s % 11;
+    if resto < 2 { 0 } else { (11 - resto) as u8 }
+}
+
+/// Se os 11 bytes são algarismos e os dois últimos são os que a regra manda.
+#[total]
+fn confere(cpf: &[u8; 11]) -> bool
+    ensures { result ≡ specs.confere cpf.now }
+{
+    for &d in cpf {
+        if d > 9 {
+            return false;
+        }
+    }
+    cpf[9] == verificador(soma(10, &cpf[..9])) && cpf[10] == verificador(soma(11, &cpf[..10]))
+}
+
+/// Se todos os algarismos são iguais.
+#[total]
+fn repetido(cpf: &[u8; 11]) -> bool
+    ensures { result ≡ specs.repetido cpf.now }
+{
+    for &d in cpf {
+        if d != cpf[0] {
+            return false;
+        }
+    }
+    true
+}
+
+/// Se é um CPF válido: a conta fecha e os algarismos não são todos iguais.
+#[total]
+pub fn valido(cpf: &[u8; 11]) -> bool
+    ensures { result ≡ specs.valido cpf.now }
+{
+    confere(cpf) && !repetido(cpf)
+}
+
+/// Soma `passo` ao algarismo da posição `i`, módulo 11. Se der 10, não existe algarismo que sirva.
+#[total]
+fn troca(cpf: [u8; 11], i: usize, passo: u8) -> Option<[u8; 11]>
+    requires cabe { i < 11 × get_or cpf i 0 < 10 × passo < 11 }
+    ensures { result ≡ trocado cpf i passo }
+{
+    let mut outro = cpf;
+    let novo = (cpf[i] + passo) % 11;
+    if novo == 10 {
+        return None;
+    }
+    outro[i] = novo;
+    Some(outro)
+}
+
+/// Todos os gêmeos de um CPF válido. Em vez das 110 tentativas da especificação, duas contas:
+/// só o 1º e o 6º algarismo podem mudar sozinhos, e só quando o resto de uma das somas é 0 ou 1.
+pub fn gemeos(cpf: [u8; 11]) -> Vec<[u8; 11]>
+    requires valido { specs.valido cpf ≡ true }
+    ensures todos { result ≡ specs.gemeos cpf }
+{
+    let r1 = soma(10, &cpf[..9]) % 11;
+    let r2 = soma(11, &cpf[..10]) % 11;
+    let primeiro = if r1 == 1 {
+        troca(cpf, 0, 1)
+    } else if r1 == 0 {
+        troca(cpf, 0, 10)
+    } else {
+        None
+    };
+    let sexto = if r1 == 1 && r2 == 0 {
+        troca(cpf, 5, 2)
+    } else if r1 == 0 && r2 == 1 {
+        troca(cpf, 5, 9)
+    } else {
+        None
+    };
+    let mut achados = Vec::new();
+    if let Some(outro) = primeiro {
+        achados.push(outro);
+    }
+    if let Some(outro) = sexto {
+        achados.push(outro);
+    }
+    achados
+}
+
+/// Junta a `digitos` os algarismos de `texto`.
+fn junta(digitos: &mut Vec<u8>, texto: &[u8])
+    ensures { digitos.new ≡ digitos.old ++ specs.algarismos_de texto.now }
+{
+    for &b in texto {
+        if b >= b'0' && b <= b'9' {
+            digitos.push(b - b'0');
+        }
+    }
+}
+
+/// Os algarismos de todos os argumentos, em ordem.
+fn le(mut argumentos: Args) -> Vec<u8>
+    ensures { result ≡ specs.digitados argumentos }
+{
+    let mut digitos = Vec::new();
+    while let Some(argumento) = argumentos.next_bytes() {
+        junta(&mut digitos, argumento);
+    }
+    digitos
+}
+
+/// 12345678909 vira 123.456.789-09.
+#[total]
+fn mascara(cpf: &[u8; 11]) -> [u8; 14]
+    requires { specs.algarismos cpf.now ≡ true }
+    ensures { result ≡ specs.mascara cpf.now }
+{
+    let [a, b, c, d, e, f, g, h, i, j, k] = *cpf;
+    [
+        48 + a, 48 + b, 48 + c, b'.', 48 + d, 48 + e, 48 + f, b'.', 48 + g, 48 + h, 48 + i, b'-', 48 + j, 48 + k,
+    ]
+}
+
+/// Escreve em `texto` uma seta embaixo do primeiro lugar em que `um` e `outro` diferem.
+fn seta(texto: &mut Vec<u8>, um: &[u8; 14], outro: &[u8; 14])
+    ensures { texto.new ≡ texto.old ++ specs.seta um.now outro.now }
+{
+    for i in 0..14 {
+        if um[i] != outro[i] {
+            texto.extend_from_slice("^\n".as_bytes());
+            return;
+        }
+        texto.extend_from_slice(" ".as_bytes());
+    }
+    texto.extend_from_slice("\n".as_bytes());
+}
+
+/// A resposta para um CPF válido.
+fn mostra(cpf: &[u8; 11]) -> Vec<u8>
+    requires valido { specs.valido cpf.now ≡ true }
+    ensures { result ≡ specs.resposta cpf.now }
+{
+    let original = mascara(cpf);
+    let achados = gemeos(*cpf);
+    let mut texto = Vec::new();
+    texto.extend_from_slice(&original);
+    texto.extend_from_slice(match achados.len() {
+        0 => " é um CPF válido e não tem gêmeo.\n".as_bytes(),
+        1 => " é um CPF válido e tem um gêmeo:\n".as_bytes(),
+        _ => " é um CPF válido e tem dois gêmeos:\n".as_bytes(),
+    });
+    for gemeo in achados.as_slice() {
+        let escrito = mascara(gemeo);
+        texto.extend_from_slice(&escrito);
+        texto.extend_from_slice("\n".as_bytes());
+        seta(&mut texto, &original, &escrito);
+    }
+    texto
+}
+
+/// A resposta para os algarismos digitados, e o código de saída.
+fn responde(digitos: &[u8]) -> (Vec<u8>, u8)
+    requires { specs.algarismos digitos.now ≡ true }
+    ensures texto { result.0 ≡ specs.resposta digitos.now }
+    ensures codigo { result.1 ≡ specs.codigo digitos.now }
+{
+    let mut texto = Vec::new();
+    let Ok(cpf) = <[u8; 11]>::try_from(digitos) else {
+        texto.extend_from_slice("Digite um CPF com 11 algarismos. Exemplo: cpf-gemeo 123.456.789-09\n".as_bytes());
+        return (texto, 2);
+    };
+    if valido(&cpf) {
+        return (mostra(&cpf), 0);
+    }
+    texto.extend_from_slice(&mascara(&cpf));
+    texto.extend_from_slice(if repetido(&cpf) {
+        " não é um CPF válido: todos os algarismos são iguais.\n".as_bytes()
+    } else {
+        " não é um CPF válido: os dígitos verificadores não batem.\n".as_bytes()
+    });
+    (texto, 2)
+}
+
+/// Escreve o texto na tela. O sistema pode aceitar só uma parte de cada vez.
+fn escreve(texto: &[u8], codigo: u8) -> u8
+    requires io { [] ≡ io.old }
+    always io { specs.Own (specs.SoEscreve texto.now) io.log }
+    ensures io { specs.Fim texto.now codigo result io.new }
+{
+    let mut resto = texto;
+    while resto.len() > 0 {
+        match io::write(TELA, resto) {
+            Ok(escritos) => resto = resto.split_at(escritos).1,
+            Err(_) => return 1,
+        }
+    }
+    codigo
+}
+
+/// A promessa do programa inteiro: responde o que `specs.resposta` diz, e não pede mais nada ao sistema.
+fn main() -> u8
+    always io { specs.Own (specs.SoEscreve (specs.resposta (specs.digitados (drop 1 this-call.inputs.arguments)))) io.log }
+    ensures io {
+        specs.Fim (specs.resposta (specs.digitados (drop 1 this-call.inputs.arguments)))
+          (specs.codigo (specs.digitados (drop 1 this-call.inputs.arguments))) result (specs.all_calls io.log)
+    }
+{
+    let mut argumentos = env::args();
+    let _programa = argumentos.next_bytes();
+    let digitos = le(argumentos);
+    let (texto, codigo) = responde(digitos.as_slice());
+    escreve(texto.as_slice(), codigo)
+}

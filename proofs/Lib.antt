@@ -1,0 +1,227 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from Rattle.core.specs.Traits.Iterator use YieldsFirstRef
+from Rattle.cpf_gemeo.crate.needs use
+    escreve-loop-resto-init-goal, escreve-loop-resto-preserved-goal, escreve-write-always-goal,
+    gemeos-returns-clause-todos-goal, junta-loop-b-preserved-goal, junta-returns-goal,
+    le-loop-argumentos-preserved-goal, le-returns-goal, main-responde-texto-requires-goal, main-returns-goal,
+    mostra-loop-gemeo-init-goal, mostra-loop-gemeo-preserved-goal, mostra-mascara-escrito-requires-goal,
+    mostra-returns-goal, responde-returns-clause-texto-goal, seta-loop-i-preserved-goal,
+    seta-returns-then-um-outro-goal
+from Rattle.cpf_gemeo.crate.proofs.Busca use busca
+from Rattle.cpf_gemeo.crate.proofs.Textos use
+    andou, appended, de_tudo, de_valido, dois, gemeo_valido, regrupa, se_invalido, se_valido
+from Rattle.cpf_gemeo.specs use
+    Falta, Fim, algarismos, algarismos_de, anuncio, codigo, digitados, gemeos, linhas, mais_um, mascara, nada_ainda,
+    resposta, seta
+from Rattle.cpf_gemeo.specs.Interno use lista, primeiro, sexto
+use Rattle.std.contracts as std_contracts
+from Rattle.std.specs.Lemmas.Claims use only_own
+from Rattle.std.specs.System.Env use Takes, arguments, bytes_of
+from Rattle.std.specs.System.Io use count_of, decode
+from RattleGenerated.Prelude use
+    Err, List, None, Ok, Option, Result, Some, [], drop, inl, inr, length, refl, true, ℕ,
+    ◌+◌, ◌++◌, ◌-◌, ◌∷◌, ◌≡◌, ◌≤◌
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleStatements.Proofs.OwnCalls use own_steps
+from std.List use Mem, append-nil, append_assoc, mem-cons_of_mem, mem-cons_self
+from std.Path use ap, subst, sym, ◌∙◌
+from text.TextBytes use bytes
+
+pub mod Conta
+pub mod Busca
+pub mod Textos
+pub mod Somas
+pub mod Contagem
+pub mod Validos
+pub mod Teoremas
+mod Guarantee
+
+pub from Rattle.core.specs.Lemmas.Auto use with_elements as default_tactic
+
+-- ---- gemeos: as duas contas dão a mesma lista que as 110 tentativas
+
+pub gemeos-returns-clause-todos {𝓁} : gemeos-returns-clause-todos-goal {𝓁}
+gemeos-returns-clause-todos known =
+  let um : known.if-r1-eq1.primeiro ≡ primeiro known.args.cpf = grind in
+  let dois : known.after-if-r1-eq1.sexto ≡ sexto known.args.cpf = grind in
+  let antes : known.after-match-primeiro.achados ≡ lista known.if-r1-eq1.primeiro = grind in
+  let depois :
+      known.after-match-sexto.achados ≡ known.after-match-primeiro.achados ++ lista known.after-if-r1-eq1.sexto
+    = grind in
+  let juntos : known.after-match-sexto.achados ≡ lista (primeiro known.args.cpf) ++ lista (sexto known.args.cpf)
+    = grind only (um, dois, antes, depois) in
+  juntos ∙ sym (busca known.args.cpf known.requires.valido)
+
+-- ---- junta e le: os algarismos digitados
+
+pub junta-loop-b-preserved {𝓁} : junta-loop-b-preserved-goal {𝓁}
+junta-loop-b-preserved known =
+  grind (append_assoc known.loop-b.digitos [ known.in-Some.field-0.now - 48 ] (algarismos_de known.borrow-next.new))
+
+pub junta-returns {𝓁} : junta-returns-goal {𝓁}
+junta-returns known = grind (append-nil known.loop-b.digitos)
+
+pub le-loop-argumentos-preserved {𝓁} : le-loop-argumentos-preserved-goal {𝓁}
+le-loop-argumentos-preserved known =
+  grind (append_assoc known.loop-argumentos.digitos (algarismos_de known.in-Some.field-0.now)
+    (digitados known.borrow-next_bytes.new))
+
+pub le-returns {𝓁} : le-returns-goal {𝓁}
+le-returns known = grind (append-nil known.loop-argumentos.digitos)
+
+-- ---- seta
+
+pub seta-returns-then-um-outro {𝓁} : seta-returns-then-um-outro-goal {𝓁}
+seta-returns-then-um-outro known =
+  let a = andou known.args.um.now known.loop-i.i known.element-um.value known.element-um.is in
+  let b = andou known.args.outro.now known.loop-i.i known.element-outro.value known.element-outro.is in
+  let fim = appended known.extend_from_slice.ensures.value in
+  grind (a, b, fim)
+
+pub seta-loop-i-preserved {𝓁} : seta-loop-i-preserved-goal {𝓁}
+seta-loop-i-preserved known =
+  let a = andou known.args.um.now known.loop-i.i known.element-um.value known.element-um.is in
+  let b = andou known.args.outro.now known.loop-i.i known.element-outro.value known.element-outro.is in
+  let fim = appended known.extend_from_slice-2.ensures.value in
+  let x = drop (known.loop-i.i + 1) known.args.um.now in
+  let y = drop (known.loop-i.i + 1) known.args.outro.now in
+  grind (a, b, fim, append_assoc known.loop-i.texto (bytes " ") (seta x y))
+
+-- ---- mostra: a resposta para um CPF válido
+
+pub mostra-loop-gemeo-init {𝓁} : mostra-loop-gemeo-init-goal {𝓁}
+mostra-loop-gemeo-init known =
+  let cpf = known.args.cpf.now in
+  let itens : known.into_iter.result ≡ gemeos cpf
+    = known.into_iter.ensures.value ∙ known.as_slice.ensures.value ∙ known.gemeos-achados.ensures.todos in
+  let quantos : known.len.result ≡ length (gemeos cpf)
+    = known.len.ensures.value ∙ ap length known.gemeos-achados.ensures.todos in
+  let frase : known.match-len.value.now ≡ anuncio known.len.result =
+    elim known.match-len.branch
+      [ inl way ↦ grind only (way.value-is, way.as_bytes.ensures.same, way.in_0.is)
+      | inr (inl way) ↦ grind only (way.value-is, way.as_bytes-in_1.ensures.same, way.in_1.is)
+      | inr (inr way) ↦
+          ap (λ r. r.now) way.value-is ∙ way.as_bytes-in_default.ensures.same
+          ∙ sym (dois known.len.result (grind only (way.in_default.is)) (grind only (way.in_default.is))) ] in
+  let um = appended known.extend_from_slice.ensures.value in
+  let outro = appended known.extend_from_slice-2.ensures.value in
+  let texto : known.borrow-extend_from_slice-2.new ≡ mascara cpf ++ anuncio (length (gemeos cpf))
+    = grind only (um, outro, frase, quantos, known.new-texto.ensures.value, known.mascara-original.ensures.value) in
+  (ap (◌++ linhas cpf known.into_iter.result) texto
+      ∙ ap (λ l. (mascara cpf ++ anuncio (length (gemeos cpf))) ++ linhas cpf l) itens
+      ∙ sym (se_valido cpf known.requires.valido),
+    λ g m. gemeo_valido cpf g (subst (Mem g) itens m))
+
+pub mostra-mascara-escrito-requires {𝓁} : mostra-mascara-escrito-requires-goal {𝓁}
+mostra-mascara-escrito-requires known =
+  let antes = known.loop-gemeo.gemeo-iterator in
+  let g = known.in-Some.field-0.now in
+  let veio : antes ≡ g ∷ known.borrow-next.new
+    = subst (λ it. YieldsFirstRef antes it known.borrow-next.new) known.in-Some.is known.next.ensures.value.lower in
+  de_valido g (known.loop-gemeo.invariant.1 g (subst (Mem g) (sym veio) mem-cons_self))
+
+pub mostra-loop-gemeo-preserved {𝓁} : mostra-loop-gemeo-preserved-goal {𝓁}
+mostra-loop-gemeo-preserved known =
+  let cpf = known.args.cpf.now in
+  let t = known.loop-gemeo.texto in
+  let antes = known.loop-gemeo.gemeo-iterator in
+  let g = known.in-Some.field-0.now in
+  let resto = known.borrow-next.new in
+  let veio : antes ≡ g ∷ resto
+    = subst (λ it. YieldsFirstRef antes it resto) known.in-Some.is known.next.ensures.value.lower in
+  let um = appended known.extend_from_slice-3.ensures.value in
+  let outro = appended known.extend_from_slice-4.ensures.value in
+  let texto : known.borrow-seta.new ≡ ((t ++ mascara g) ++ bytes "\n") ++ seta (mascara cpf) (mascara g)
+    = grind only (um, outro, known.as_bytes-2.ensures.same, known.seta.ensures.value,
+        known.mascara-original.ensures.value, known.mascara-escrito.ensures.value) in
+  (ap (◌++ linhas cpf resto) texto
+      ∙ regrupa t (mascara g) (bytes "\n") (seta (mascara cpf) (mascara g)) (linhas cpf resto)
+      ∙ ap (λ l. t ++ linhas cpf l) (sym veio)
+      ∙ known.loop-gemeo.invariant.0,
+    λ h m. known.loop-gemeo.invariant.1 h (subst (Mem h) (sym veio) (mem-cons_of_mem g m)))
+
+pub mostra-returns {𝓁} : mostra-returns-goal {𝓁}
+mostra-returns known = grind (append-nil known.loop-gemeo.texto)
+
+-- ---- responde: a resposta para um número com 11 algarismos que não é um CPF válido
+
+pub responde-returns-clause-texto {𝓁} : responde-returns-clause-texto-goal {𝓁}
+responde-returns-clause-texto known =
+  let um = appended known.extend_from_slice-2.ensures.value in
+  let dois = appended known.extend_from_slice-3.ensures.value in
+  grind (um, dois, se_invalido known.in-Ok.field-0)
+
+-- ---- escreve: adaptado de `print`, do exemplo `echo` da Rattle (Copyright 2026 Anthropic PBC, Apache-2.0)
+
+vazio : (texto : List ℕ) → length texto ≤ 0 → texto ≡ []
+vazio [] _ = refl
+vazio (_ ∷ _) nada = absurd (omega only nada)
+
+abbrev Errno : Type 0
+Errno = std_contracts.io-Errno-Value
+
+abbrev como_resultado : ℤ → Result ℕ Errno
+como_resultado = decode Ok λ code. Err (record { field-0 = code })
+
+foi_contagem : (answer : ℤ) (count : ℕ) → como_resultado answer ≡ Ok count → answer ≡ pos count
+foi_contagem (pos own) count is = let same : own ≡ count = cc only is in ap pos same
+foi_contagem (negsuc _) _ is = absurd (cc only is)
+
+foi_erro : (answer : ℤ) (it : Errno) → como_resultado answer ≡ Err it → (code : ℕ) × (answer ≡ negsuc code)
+foi_erro (pos _) _ is = absurd (cc only is)
+foi_erro (negsuc code) _ _ = (code, refl)
+
+pub escreve-loop-resto-init {𝓁} : escreve-loop-resto-init-goal {𝓁}
+escreve-loop-resto-init known =
+  subst (λ pedidos. Falta known.args.texto.now pedidos known.args.texto.now) known.requires.io nada_ainda
+
+pub escreve-write-always {𝓁} : escreve-write-always-goal {𝓁}
+escreve-write-always known = own_steps λ _ it. (_, mais_um _ _ _ known.loop-resto.invariant it)
+
+pub escreve-loop-resto-preserved {𝓁} : escreve-loop-resto-preserved-goal {𝓁}
+escreve-loop-resto-preserved known =
+  let (it, is_result) = known.write.ensures.io in
+  let counts = foi_contagem it.call.result _ (sym is_result ∙ known.in-Ok.is) in
+  let resto = known.loop-resto.resto.now in
+  subst (Falta known.args.texto.now known.write.io)
+    (ap (λ answer. drop (count_of (record it.call { result = answer })) resto) counts
+      ∙ sym known.split_at-resto.ensures.rest)
+    (mais_um _ _ resto known.loop-resto.invariant it)
+
+-- ---- main: adaptado da `main` do mesmo exemplo
+
+-- O primeiro argumento é o caminho do próprio programa.
+sem_o_primeiro : (antes depois : List (List ℕ)) (saiu : Option (List ℕ)) → Takes antes saiu depois → drop 1 antes ≡ depois
+sem_o_primeiro _ _ (Some _) it = ap (drop 1) it
+sem_o_primeiro _ _ None it = ap (drop 1) it.0 ∙ sym it.1
+
+leu : {dados todos : List (List ℕ)} {lidos fatia : List ℕ} (programa : Option (List ℕ)) (resto : List (List ℕ))
+    → todos ≡ dados → Takes todos programa resto → lidos ≡ digitados resto → fatia ≡ lidos
+    → fatia ≡ digitados (drop 1 dados)
+leu programa resto sao saiu e_leitura e_fatia =
+  e_fatia ∙ e_leitura ∙ ap digitados (sym (sem_o_primeiro _ _ programa saiu) ∙ ap (drop 1) sao)
+
+pub main-responde-texto-requires {𝓁} : main-responde-texto-requires-goal {𝓁}
+main-responde-texto-requires known =
+  let mesma = known.as_slice.ensures.value ∙ known.le-digitos.ensures.value in
+  subst (λ d. algarismos d ≡ true) (sym mesma) (de_tudo known.borrow-next_bytes.new)
+
+pub main-returns {𝓁} : main-returns-goal {𝓁}
+main-returns known _ ends =
+  let d =
+    leu (bytes_of known.next_bytes-_programa.result) known.borrow-next_bytes.new known.args-argumentos.ensures.value
+      known.next_bytes-_programa.ensures.value known.le-digitos.ensures.value known.as_slice.ensures.value in
+  let texto = known.as_slice-2.ensures.value ∙ known.responde-texto.ensures.texto ∙ ap resposta d in
+  let saida = known.responde-texto.ensures.codigo ∙ ap codigo d in
+  rw (only_own ends) (record {
+    plain = tt;
+    io =
+      subst
+        (λ t. Fim t (codigo (digitados (drop 1 (arguments known.this-call.ends)))) known.escreve.result known.escreve.io)
+        texto
+        (subst (λ c. Fim known.as_slice-2.result.now c known.escreve.result known.escreve.io) saida
+          known.escreve.ensures.io);
+  })

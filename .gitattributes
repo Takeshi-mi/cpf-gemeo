@@ -1,0 +1,3 @@
+# O texto fica igual em qualquer sistema. Sem isto, o Git no Windows troca as quebras de linha e o bash recusa os scripts.
+* text=auto eol=lf
+*.png binary

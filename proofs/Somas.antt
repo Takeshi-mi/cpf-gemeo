@@ -1,0 +1,157 @@
+-- Somar sobre todos os números de `n` algarismos sem passar por eles um a um.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, length, refl, true, ℕ,
+    ◌%◌, ◌*◌, ◌+◌, ◌++◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌
+from std.Path use ap, sym, ◌∙◌
+from Rattle.cpf_gemeo.specs use algarismos, dez, quantos, soma
+
+-- Soma de `f` sobre todas as listas de `n` algarismos.
+unfoldable pub total : ℕ → (List ℕ → ℕ) → ℕ
+total zero f = f []
+total (suc n) f = dez (λ d. total n (λ r. f (d ∷ r)))
+
+pub dez_igual : (f g : ℕ → ℕ) → ((d : ℕ) → d < 10 → f d ≡ g d) → dez f ≡ dez g
+dez_igual f g igual =
+  omega
+    (igual 0 omega, igual 1 omega, igual 2 omega, igual 3 omega, igual 4 omega, igual 5 omega, igual 6 omega,
+      igual 7 omega, igual 8 omega, igual 9 omega)
+
+pub total_igual : (n : ℕ) (f g : List ℕ → ℕ)
+  → ((l : List ℕ) → length l ≡ n → algarismos l ≡ true → f l ≡ g l) → total n f ≡ total n g
+unfolding total
+total_igual zero f g igual = igual [] refl refl
+total_igual (suc n) f g igual =
+  dez_igual (λ d. total n (λ r. f (d ∷ r))) (λ d. total n (λ r. g (d ∷ r)))
+    (λ d menor.
+      total_igual n (λ r. f (d ∷ r)) (λ r. g (d ∷ r)) (λ r t a. igual (d ∷ r) (ap suc t) (grind only (menor, a))))
+
+pub abre : (n : ℕ) (f : List ℕ → ℕ) → total (suc n) f ≡ dez (λ d. total n (λ r. f (d ∷ r)))
+unfolding total
+abre n f = refl
+
+-- Vale 1 quando a resposta é sim e 0 quando é não: somar isto é contar.
+abbrev pub um : Bool → ℕ
+um b = cond b 1 0
+
+pub contar : (n : ℕ) (passa : List ℕ → Bool) → quantos n passa ≡ total n (λ l. um (passa l))
+unfolding quantos total
+contar zero passa = refl
+contar (suc n) passa =
+  dez_igual (λ d. quantos n (λ r. passa (d ∷ r))) (λ d. total n (λ r. um (passa (d ∷ r))))
+    (λ d _. contar n (λ r. passa (d ∷ r)))
+
+-- Somar sobre `m + n` algarismos é somar sobre os `m` primeiros e, para cada começo, sobre os `n` últimos.
+pub total_junta : (m n : ℕ) (f : List ℕ → ℕ) → total (m + n) f ≡ total m (λ a. total n (λ b. f (a ++ b)))
+unfolding total
+total_junta zero n f = let igual : 0 + n ≡ n = omega in ap (λ k. total k f) igual
+total_junta (suc m) n f =
+  let igual : suc m + n ≡ suc (m + n) = omega in
+  ap (λ k. total k f) igual
+    ∙ dez_igual (λ d. total (m + n) (λ r. f (d ∷ r))) (λ d. total m (λ a. total n (λ b. f (d ∷ (a ++ b)))))
+      (λ d _. total_junta m n (λ r. f (d ∷ r)))
+
+-- Quando só o algarismo `c` conta, a soma é a parcela dele.
+pub unico : (c : ℕ) (h : ℕ → ℕ) → c < 10 → dez (λ k. cond (eqb k c) (h k) 0) ≡ h c
+unico zero h _ = omega
+unico (suc zero) h _ = omega
+unico (suc (suc zero)) h _ = omega
+unico (suc (suc (suc zero))) h _ = omega
+unico (suc (suc (suc (suc zero)))) h _ = omega
+unico (suc (suc (suc (suc (suc zero))))) h _ = omega
+unico (suc (suc (suc (suc (suc (suc zero)))))) h _ = omega
+unico (suc (suc (suc (suc (suc (suc (suc zero))))))) h _ = omega
+unico (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))) h _ = omega
+unico (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))) h _ = omega
+unico (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc c)))))))))) h t = absurd omega
+
+pub nenhuma : (n : ℕ) → total n (λ _. 0) ≡ 0
+unfolding total
+nenhuma zero = refl
+nenhuma (suc n) = omega (nenhuma n)
+
+abbrev pub potencia : ℕ → ℕ
+potencia zero = 1
+potencia (suc n) = 10 * potencia n
+
+-- Existem 10 × 10 × … × 10 listas de `n` algarismos.
+pub todas : (n : ℕ) → total n (λ _. 1) ≡ potencia n
+unfolding total
+todas zero = refl
+todas (suc n) = omega (todas n)
+
+pub total_mais : (n : ℕ) (f g : List ℕ → ℕ) → total n (λ l. f l + g l) ≡ total n f + total n g
+unfolding total
+total_mais zero f g = refl
+total_mais (suc n) f g =
+  dez_igual (λ d. total n (λ r. f (d ∷ r) + g (d ∷ r))) (λ d. total n (λ r. f (d ∷ r)) + total n (λ r. g (d ∷ r)))
+      (λ d _. total_mais n (λ r. f (d ∷ r)) (λ r. g (d ∷ r)))
+    ∙ omega
+
+-- ---- Tabelas de 11 por 11
+-- O que importa de um pedaço do CPF são os restos das duas somas na divisão por 11: 11 × 11 casos, por mais algarismos
+-- que ele tenha. Cada algarismo a mais custa uma tabela nova, e não 10 vezes mais números.
+
+abbrev pub onze {ℓ} : {A : Type ℓ} → (ℕ → A) → List A
+onze f = [ f 0, f 1, f 2, f 3, f 4, f 5, f 6, f 7, f 8, f 9, f 10 ]
+
+abbrev pub pega {ℓ} : {A : Type ℓ} → A → List A → ℕ → A
+pega z [] _ = z
+pega z (x ∷ _) zero = x
+pega z (_ ∷ r) (suc n) = pega z r n
+
+pub pega_onze {ℓ} : {A : Type ℓ} (z : A) (f : ℕ → A) (x : ℕ) → x < 11 → pega z (onze f) x ≡ f x
+pega_onze z f zero _ = refl
+pega_onze z f (suc zero) _ = refl
+pega_onze z f (suc (suc zero)) _ = refl
+pega_onze z f (suc (suc (suc zero))) _ = refl
+pega_onze z f (suc (suc (suc (suc zero)))) _ = refl
+pega_onze z f (suc (suc (suc (suc (suc zero))))) _ = refl
+pega_onze z f (suc (suc (suc (suc (suc (suc zero)))))) _ = refl
+pega_onze z f (suc (suc (suc (suc (suc (suc (suc zero))))))) _ = refl
+pega_onze z f (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))) _ = refl
+pega_onze z f (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))) _ = refl
+pega_onze z f (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))) _ = refl
+pega_onze z f (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc x))))))))))) t = absurd omega
+
+abbrev pub Tabela : Type 0
+Tabela = List (List ℕ)
+
+abbrev pub anota : (ℕ → ℕ → ℕ) → Tabela
+anota T = onze (λ x. onze (T x))
+
+abbrev pub entrada : Tabela → ℕ → ℕ → ℕ
+entrada t x y = pega 0 (pega [] t x) y
+
+pub entrada_anota : (T : ℕ → ℕ → ℕ) (x y : ℕ) → x < 11 → y < 11 → entrada (anota T) x y ≡ T x y
+entrada_anota T x y hx hy = ap (λ l. pega 0 l y) (pega_onze [] (λ z. onze (T z)) x hx) ∙ pega_onze 0 (T x) y hy
+
+pub nos_dois : (f : ℕ → ℕ → ℕ) {a b c d : ℕ} → a ≡ b → c ≡ d → f a c ≡ f b d
+nos_dois f p q = λ i. f (p i) (q i)
+
+-- A tabela com um algarismo a mais na frente, que entra com peso `w` em uma soma e com peso `v` na outra.
+abbrev pub passo : (w v : ℕ) → Tabela → Tabela
+passo w v t = anota (λ x y. dez (λ d. entrada t ((x + w * d) % 11) ((y + v * d) % 11)))
+
+abbrev pub tabela : (n w v : ℕ) → Tabela → Tabela
+tabela zero w v t = t
+tabela (suc n) w v t = passo w v (tabela n (w - 1) (v - 1) t)
+
+-- Somar sobre todas as listas de `n` algarismos dá o mesmo que `n` passos de tabela.
+pub por_tabela : (n w v : ℕ) (t : Tabela) (x y : ℕ) → x < 11 → y < 11
+  → total n (λ r. entrada t ((x + soma w r) % 11) ((y + soma v r) % 11)) ≡ entrada (tabela n w v t) x y
+unfolding total
+por_tabela zero w v t x y hx hy = nos_dois (entrada t) omega omega
+por_tabela (suc n) w v t x y hx hy =
+  let u = tabela n (w - 1) (v - 1) t in
+  dez_igual
+    (λ d. total n (λ r. entrada t ((x + soma w (d ∷ r)) % 11) ((y + soma v (d ∷ r)) % 11)))
+    (λ d. entrada u ((x + w * d) % 11) ((y + v * d) % 11))
+    (λ d _.
+      total_igual n
+        (λ r. entrada t ((x + soma w (d ∷ r)) % 11) ((y + soma v (d ∷ r)) % 11))
+        (λ r. entrada t (((x + w * d) % 11 + soma (w - 1) r) % 11) (((y + v * d) % 11 + soma (v - 1) r) % 11))
+        (λ r _ _. nos_dois (entrada t) omega omega)
+        ∙ por_tabela n (w - 1) (v - 1) t ((x + w * d) % 11) ((y + v * d) % 11) omega omega)
+    ∙ sym (entrada_anota (λ a b. dez (λ d. entrada u ((a + w * d) % 11) ((b + v * d) % 11))) x y hx hy)

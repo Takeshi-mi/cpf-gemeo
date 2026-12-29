@@ -1,0 +1,28 @@
+-- O que as funções internas calculam. Só as provas usam isto: não faz parte do que se promete.
+
+from RattleGenerated.Prelude use
+    List, None, Option, Some, [], cond, eqb, take, ℕ, ◌%◌, ◌&&◌, ◌+◌, ◌∷◌
+from native.List use get_or, set
+from Rattle.cpf_gemeo.specs use soma
+
+-- O CPF com `passo` somado, módulo 11, ao algarismo da posição `i`.
+abbrev pub troca : List ℕ → ℕ → ℕ → Option (List ℕ)
+troca cpf i passo =
+    cond (eqb ((get_or cpf i 0 + passo) % 11) 10)
+      None
+      (Some (set cpf i ((get_or cpf i 0 + passo) % 11)))
+
+abbrev pub primeiro : List ℕ → Option (List ℕ)
+primeiro cpf =
+    cond (eqb (soma 10 (take 9 cpf) % 11) 1) (troca cpf 0 1)
+      (cond (eqb (soma 10 (take 9 cpf) % 11) 0) (troca cpf 0 10) None)
+
+abbrev pub sexto : List ℕ → Option (List ℕ)
+sexto cpf =
+    cond (eqb (soma 10 (take 9 cpf) % 11) 1 && eqb (soma 11 (take 10 cpf) % 11) 0) (troca cpf 5 2)
+      (cond (eqb (soma 10 (take 9 cpf) % 11) 0 && eqb (soma 11 (take 10 cpf) % 11) 1) (troca cpf 5 9) None)
+
+-- Nenhum item ou um.
+abbrev pub lista : Option (List ℕ) → List (List ℕ)
+lista None = []
+lista (Some x) = [ x ]

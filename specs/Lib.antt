@@ -1,0 +1,193 @@
+-- A regra do CPF, o que é um CPF gêmeo e o que o programa escreve na tela.
+-- Quem quiser saber o que foi provado só precisa ler esta página.
+
+from Prim.Native.Nat use suc, zero
+pub from Rattle.std.specs.System.Io use Own, all_calls
+from Rattle.std.specs.System.Io use Exchange, Writes, count_of
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, drop, eqb, false, leb, length, ltb, not, refl, take, true, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌+◌, ◌++◌, ◌-◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from RattleIntegers.Integer use negsuc
+from native.List use get_or
+from std.List use map
+from text.TextBytes use bytes
+
+pub mod Interno
+
+-- ---- 1. A regra do CPF
+
+-- Soma dos algarismos com pesos que descem: o primeiro vale `peso`, o seguinte `peso - 1`, e assim por diante.
+abbrev pub soma : ℕ → List ℕ → ℕ
+soma _ [] = 0
+soma peso (d ∷ resto) = peso * d + soma (peso - 1) resto
+
+-- O dígito verificador de uma soma: resto 0 ou 1 na divisão por 11 dá 0, e qualquer outro dá 11 menos o resto.
+abbrev pub verificador : ℕ → ℕ
+verificador s = cond (ltb (s % 11) 2) 0 (11 - s % 11)
+
+-- Só algarismos de 0 a 9.
+abbrev pub algarismos : List ℕ → Bool
+algarismos [] = true
+algarismos (d ∷ resto) = ltb d 10 && algarismos resto
+
+-- A conta fecha: são 11 algarismos, o 10º verifica os 9 primeiros e o 11º verifica os 10 primeiros.
+abbrev pub confere : List ℕ → Bool
+confere cpf =
+    eqb (length cpf) 11
+      && algarismos cpf
+      && eqb (get_or cpf 9 0) (verificador (soma 10 (take 9 cpf)))
+      && eqb (get_or cpf 10 0) (verificador (soma 11 (take 10 cpf)))
+
+-- Se a lista só tem o algarismo `d`.
+abbrev pub so_tem : ℕ → List ℕ → Bool
+so_tem d [] = true
+so_tem d (x ∷ resto) = eqb x d && so_tem d resto
+
+-- Todos os algarismos iguais, como em 111.111.111-11.
+abbrev pub repetido : List ℕ → Bool
+repetido cpf = so_tem (get_or cpf 0 0) cpf
+
+-- Um CPF válido: a conta fecha e os algarismos não são todos iguais. (Nos repetidos a conta fecha, mas eles não valem.)
+abbrev pub valido : List ℕ → Bool
+valido cpf = confere cpf && not (repetido cpf)
+
+-- ---- 2. CPFs gêmeos
+
+-- Em quantas posições dois números diferem.
+abbrev pub diferencas : List ℕ → List ℕ → ℕ
+diferencas [] _ = 0
+diferencas (_ ∷ _) [] = 0
+diferencas (a ∷ x) (b ∷ y) = cond (eqb a b) 0 1 + diferencas x y
+
+-- Dois CPFs válidos são gêmeos quando diferem em um único algarismo.
+abbrev pub Gemeos : List ℕ → List ℕ → Type 0
+Gemeos a b = (valido a ≡ true) × (valido b ≡ true) × (diferencas a b ≡ 1)
+
+-- O número com cada algarismo trocado por 0, 1, …, 9, uma posição de cada vez: 110 tentativas para 11 algarismos.
+abbrev pub tentativas : List ℕ → List (List ℕ)
+tentativas [] = []
+tentativas (d ∷ resto) =
+    map (◌∷ resto) [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ] ++ map (d ∷◌) (tentativas resto)
+
+-- Os itens de uma lista que passam em um teste.
+abbrev pub os_que : (List ℕ → Bool) → List (List ℕ) → List (List ℕ)
+os_que passa [] = []
+os_que passa (x ∷ resto) = cond (passa x) (x ∷ os_que passa resto) (os_que passa resto)
+
+-- Todos os gêmeos de um CPF, do jeito óbvio e demorado. O programa faz só duas contas, e a prova diz que dá no mesmo.
+abbrev pub gemeos : List ℕ → List (List ℕ)
+gemeos cpf = os_que (λ outro. valido outro && eqb (diferencas cpf outro) 1) (tentativas cpf)
+
+-- Um CPF válido com pelo menos um gêmeo.
+abbrev pub tem_gemeo : List ℕ → Bool
+tem_gemeo cpf = valido cpf && ltb 0 (length (gemeos cpf))
+
+-- Soma de f(0) até f(9).
+abbrev pub dez : (ℕ → ℕ) → ℕ
+dez f = f 0 + f 1 + f 2 + f 3 + f 4 + f 5 + f 6 + f 7 + f 8 + f 9
+
+-- Quantos números de `n` algarismos, de 00…0 a 99…9, passam em um teste.
+unfoldable pub quantos : ℕ → (List ℕ → Bool) → ℕ
+quantos zero passa = cond (passa []) 1 0
+quantos (suc n) passa = dez (λ d. quantos n (λ resto. passa (d ∷ resto)))
+
+-- ---- 3. O que se digita e o que aparece na tela
+
+-- Os algarismos de um texto, onde '0' é o byte 48 e '9' é o 57. O resto é ignorado: pontos, hífens, espaços.
+abbrev pub algarismos_de : List ℕ → List ℕ
+algarismos_de [] = []
+algarismos_de (b ∷ resto) =
+    cond (leb 48 b && leb b 57) ((b - 48) ∷ algarismos_de resto) (algarismos_de resto)
+
+-- Os algarismos de todos os argumentos, em ordem.
+abbrev pub digitados : List (List ℕ) → List ℕ
+digitados [] = []
+digitados (argumento ∷ resto) = algarismos_de argumento ++ digitados resto
+
+-- 12345678909 vira 123.456.789-09.
+abbrev pub mascara : List ℕ → List ℕ
+mascara [ a, b, c, d, e, f, g, h, i, j, k ] =
+    [ 48 + a, 48 + b, 48 + c, 46, 48 + d, 48 + e, 48 + f, 46, 48 + g, 48 + h, 48 + i, 45, 48 + j, 48 + k ]
+mascara _ = []
+
+-- Uma seta embaixo do primeiro lugar em que dois textos diferem.
+abbrev pub seta : List ℕ → List ℕ → List ℕ
+seta (a ∷ x) (b ∷ y) = cond (eqb a b) (bytes " " ++ seta x y) (bytes "^\n")
+seta _ _ = bytes "\n"
+
+-- Cada gêmeo em uma linha, com a seta embaixo do algarismo que muda.
+abbrev pub linhas : List ℕ → List (List ℕ) → List ℕ
+linhas cpf [] = []
+linhas cpf (gemeo ∷ resto) =
+    mascara gemeo ++ bytes "\n" ++ seta (mascara cpf) (mascara gemeo) ++ linhas cpf resto
+
+abbrev pub anuncio : ℕ → List ℕ
+anuncio zero = bytes " é um CPF válido e não tem gêmeo.\n"
+anuncio (suc zero) = bytes " é um CPF válido e tem um gêmeo:\n"
+anuncio _ = bytes " é um CPF válido e tem dois gêmeos:\n"
+
+abbrev pub recusa : (repetidos : Bool) → List ℕ
+recusa true = bytes " não é um CPF válido: todos os algarismos são iguais.\n"
+recusa false = bytes " não é um CPF válido: os dígitos verificadores não batem.\n"
+
+-- A resposta para os algarismos digitados.
+abbrev pub resposta : List ℕ → List ℕ
+resposta cpf =
+    cond (valido cpf) (mascara cpf ++ anuncio (length (gemeos cpf)) ++ linhas cpf (gemeos cpf))
+      (cond (eqb (length cpf) 11)
+        (mascara cpf ++ recusa (repetido cpf))
+        (bytes "Digite um CPF com 11 algarismos. Exemplo: cpf-gemeo 123.456.789-09\n"))
+
+-- O código de saída: 0 para um CPF válido e 2 para qualquer outra coisa.
+abbrev pub codigo : List ℕ → ℕ
+codigo cpf = cond (valido cpf) 0 2
+
+-- ---- 4. O que o programa pede ao sistema operacional
+-- Esta parte é uma adaptação do exemplo `echo` da Rattle (Copyright 2026 Anthropic PBC, Apache-2.0).
+
+-- Tudo o que o programa pediu ao sistema até aqui foi para escrever `texto` na saída padrão, e ainda faltam estes bytes.
+pub data Falta (texto : List ℕ) : (pedidos : List Exchange) (resto : List ℕ) → Type 0 where
+  nada_ainda : Falta texto [] texto
+  mais_um : (antes depois : List Exchange) (resto : List ℕ)
+      → Falta texto antes resto
+      → (it : Writes 1 resto antes depois) → Falta texto depois (drop (count_of it.call) resto)
+
+-- Não leu arquivo, não abriu conexão, não gravou nada: só escreveu a resposta.
+abbrev pub SoEscreve : (texto : List ℕ) → List Exchange → Type 0
+SoEscreve texto pedidos = (resto : List ℕ) × Falta texto pedidos resto
+
+abbrev pub Falhou : List Exchange → Type 0
+Falhou pedidos =
+    (antes : List Exchange) × (ultimo : Exchange) × (antes ++ [ ultimo ] ≡ pedidos)
+    × (erro : ℕ) × (ultimo.result ≡ negsuc erro)
+
+-- No fim, ou a resposta inteira foi escrita, ou o sistema recusou a escrita e o código de saída é 1.
+abbrev pub Fim : (texto : List ℕ) (bom : ℕ) (saida : ℕ) → List Exchange → Type 0
+Fim texto bom saida pedidos = ((saida ≡ bom) × Falta texto pedidos []) ⊎ ((saida ≡ 1) × Falhou pedidos)
+
+-- ---- Exemplos, conferidos junto com as provas
+
+um_valido : valido [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 9 ] ≡ true
+um_valido = refl
+
+um_invalido : valido [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 8 ] ≡ false
+um_invalido = refl
+
+um_repetido : resposta [ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 ] ≡ bytes "111.111.111-11 não é um CPF válido: todos os algarismos são iguais.\n"
+um_repetido = refl
+
+um_gemeo : gemeos [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 9 ] ≡ [ [ 2, 2, 3, 4, 5, 6, 7, 8, 9, 0, 9 ] ]
+um_gemeo = refl
+
+dois_gemeos :
+    resposta [ 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0 ]
+    ≡ bytes "987.654.321-00 é um CPF válido e tem dois gêmeos:\n887.654.321-00\n^\n987.652.321-00\n      ^\n"
+dois_gemeos = refl
+
+sem_gemeo : resposta [ 1, 1, 1, 4, 4, 4, 7, 7, 7, 3, 5 ] ≡ bytes "111.444.777-35 é um CPF válido e não tem gêmeo.\n"
+sem_gemeo = refl
+
+-- De 00 a 99 há 10 números de algarismos repetidos: 00, 11, 22, …, 99.
+de_00_a_99 : quantos 2 repetido ≡ 10
+unfolding quantos
+de_00_a_99 = refl

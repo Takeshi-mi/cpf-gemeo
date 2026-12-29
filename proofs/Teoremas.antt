@@ -1,0 +1,96 @@
+-- O que está provado sobre todos os CPFs, em frases. As definições de `valido` e `Gemeos` estão em specs/Lib.antt.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    List, None, Option, Some, eqb, inl, inr, length, true, ℕ,
+    ◌%◌, ◌&&◌, ◌+◌, ◌++◌, ◌-◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌∷◌, []
+from native.List use get_or, set
+from std.List use Mem, mem-append_left, mem-append_right, mem-cons_self
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.cpf_gemeo.specs use Gemeos, confere, diferencas, gemeos, quantos, soma, tem_gemeo, tentativas, valido
+from Rattle.cpf_gemeo.specs.Interno use lista, primeiro, sexto
+from Rattle.cpf_gemeo.crate.proofs.Busca use busca
+from Rattle.cpf_gemeo.crate.proofs.Conta use Irmaos, completo_em, de_gemeos, de_irmaos, dentro, em_onze, tamanho
+from Rattle.cpf_gemeo.crate.proofs.Contagem use os_que_tem
+from Rattle.cpf_gemeo.crate.proofs.Somas use contar
+from Rattle.cpf_gemeo.crate.proofs.Textos use passou
+from Rattle.cpf_gemeo.crate.proofs.Validos use os_validos
+
+vizinho_em : (a b c d e f g h i j k : ℕ)
+  → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true → j ≡ 0 → 1 ≤ a → a ≤ 8
+  → Irmaos [ a, b, c, d, e, f, g, h, i, j, k ] [ a - 1, b, c, d, e, f, g, h, i, j, k ]
+    ⊎ Irmaos [ a, b, c, d, e, f, g, h, i, j, k ] [ a + 1, b, c, d, e, f, g, h, i, j, k ]
+vizinho_em a b c d e f g h i j k v nulo um oito =
+  let casos : (soma 10 [ a, b, c, d, e, f, g, h, i ] % 11 ≡ 0) ⊎ (soma 10 [ a, b, c, d, e, f, g, h, i ] % 11 ≡ 1) = grind in
+  elim casos [ inl r ↦ inl (v, grind, grind) | inr r ↦ inr (v, grind, grind) ]
+
+-- 1. Se o penúltimo dígito de um CPF válido é 0 e ele não começa com 0 nem com 9, então trocar o 1º algarismo por um
+-- dos vizinhos, o de baixo ou o de cima, dá outro CPF válido.
+pub vizinho : (cpf : List ℕ)
+  → valido cpf ≡ true → get_or cpf 9 0 ≡ 0 → 1 ≤ get_or cpf 0 0 → get_or cpf 0 0 ≤ 8
+  → Gemeos cpf (set cpf 0 (get_or cpf 0 0 - 1)) ⊎ Gemeos cpf (set cpf 0 (get_or cpf 0 0 + 1))
+vizinho cpf v nulo um oito =
+  let certo = dentro cpf v in
+  elim
+    (em_onze
+      (λ l. confere l ≡ true → get_or l 9 0 ≡ 0 → 1 ≤ get_or l 0 0 → get_or l 0 0 ≤ 8
+        → Irmaos l (set l 0 (get_or l 0 0 - 1)) ⊎ Irmaos l (set l 0 (get_or l 0 0 + 1)))
+      vizinho_em cpf (tamanho cpf certo) certo nulo um oito)
+    [ inl baixo ↦ inl (de_irmaos cpf _ v baixo) | inr cima ↦ inr (de_irmaos cpf _ v cima) ]
+
+so_dois_em : (a b c d e f g h i j k : ℕ) (outro : List ℕ)
+  → confere [ a, b, c, d, e, f, g, h, i, j, k ] ≡ true
+  → (primeiro [ a, b, c, d, e, f, g, h, i, j, k ] ≡ Some outro)
+    ⊎ (sexto [ a, b, c, d, e, f, g, h, i, j, k ] ≡ Some outro)
+  → (j ≡ 0)
+    × (((n : ℕ) × (outro ≡ [ n, b, c, d, e, f, g, h, i, j, k ]))
+      ⊎ ((n : ℕ) × (outro ≡ [ a, b, c, d, e, n, g, h, i, j, k ])))
+so_dois_em a b c d e f g h i j k outro v s =
+  elim s
+    [ inl um ↦ (grind, inl (get_or outro 0 0, grind))
+    | inr dois ↦ (grind, inr (get_or outro 5 0, grind)) ]
+
+-- 2. Se dois CPFs válidos diferem em um algarismo só, o penúltimo dígito é 0, e o algarismo que muda é o 1º ou o 6º.
+pub so_dois_lugares : (cpf outro : List ℕ) → Gemeos cpf outro
+  → (get_or cpf 9 0 ≡ 0)
+    × (((n : ℕ) × (outro ≡ set cpf 0 n)) ⊎ ((n : ℕ) × (outro ≡ set cpf 5 n)))
+so_dois_lugares cpf outro gemeos_sao =
+  let g = de_gemeos cpf outro gemeos_sao in
+  em_onze
+    (λ l. confere l ≡ true → (primeiro l ≡ Some outro) ⊎ (sexto l ≡ Some outro)
+      → (get_or l 9 0 ≡ 0) × (((n : ℕ) × (outro ≡ set l 0 n)) ⊎ ((n : ℕ) × (outro ≡ set l 5 n))))
+    (λ a b c d e f g h i j k. so_dois_em a b c d e f g h i j k outro)
+    cpf (tamanho cpf g.0) g.0 (completo_em cpf outro g)
+
+-- 3. `gemeos` não deixa nenhum gêmeo de fora e não põe na lista quem não é.
+um_da_lista : (outro : List ℕ) (um : Option (List ℕ)) → um ≡ Some outro → Mem outro (lista um)
+um_da_lista outro um e = subst (λ o. Mem outro (lista o)) (sym e) mem-cons_self
+
+pub lista_completa : (cpf outro : List ℕ) → valido cpf ≡ true → Mem outro (gemeos cpf) ↔ Gemeos cpf outro
+lista_completa cpf outro certo =
+  (λ esta.
+      let teste = passou (λ x. valido x && eqb (diferencas cpf x) 1) outro (tentativas cpf) esta in
+      (certo, grind only (teste), grind only (teste)),
+    λ g.
+      subst (Mem outro) (sym (busca cpf certo))
+        (elim (completo_em cpf outro (de_gemeos cpf outro g))
+          [ inl um ↦ mem-append_left (lista (sexto cpf)) (um_da_lista outro (primeiro cpf) um)
+          | inr dois ↦ mem-append_right (lista (primeiro cpf)) (um_da_lista outro (sexto cpf) dois) ]))
+
+-- 4. Nenhum CPF tem mais de dois gêmeos.
+ate_dois : (a b : Option (List ℕ)) → length (lista a ++ lista b) ≤ 2
+ate_dois None None = grind
+ate_dois None (Some _) = grind
+ate_dois (Some _) None = grind
+ate_dois (Some _) (Some _) = grind
+
+pub no_maximo_dois : (cpf : List ℕ) → valido cpf ≡ true → length (gemeos cpf) ≤ 2
+no_maximo_dois cpf certo =
+  subst (λ l. length l ≤ 2) (sym (busca cpf certo)) (ate_dois (primeiro cpf) (sexto cpf))
+
+-- 5. Dos 999.999.990 CPFs válidos, 165.123.966 têm pelo menos um gêmeo: cerca de 1 em cada 6.
+pub quantos_validos : quantos 11 valido ≡ 999999990
+quantos_validos = contar 11 valido ∙ os_validos
+
+pub quantos_com_gemeo : quantos 11 tem_gemeo ≡ 165123966
+quantos_com_gemeo = contar 11 tem_gemeo ∙ os_que_tem

@@ -1,0 +1,12 @@
+cpf-gemeo
+Copyright 2026 os autores do cpf-gemeo
+
+Este projeto adapta trechos dos exemplos `echo` e `exprc` da linguagem Rattle
+(https://github.com/anthropics/rattle), sob a licença Apache 2.0. Os trechos foram modificados e estão marcados em
+comentários em src/main.rt, specs/Lib.antt, proofs/Guarantee.antt, proofs/Invariants.antt, proofs/Lib.antt e
+proofs/Textos.antt. O aviso original é este:
+
+    Rattle
+    Copyright 2026 Anthropic PBC
+
+    This product includes software developed at Anthropic PBC.
